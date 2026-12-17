@@ -873,6 +873,384 @@ theorem birch (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M] (F 
       tau χ * twistedL F χ⁻¹ / (period E : ℂ) := by
   sorry
 
+namespace GapAux
+variable {p : ℕ} [hpf : Fact p.Prime]
+
+lemma coeff_periodic (N : ℕ) (hN : 1 ≤ N) (Q : (ZMod p)[X]) (hdeg : Q.natDegree < p ^ N)
+    (hdiv : cyclotomic (p ^ N) (ZMod p) ∣ Q) (k : ℕ) (hk : k < p ^ N) :
+    Q.coeff k = Q.coeff (k % p ^ (N - 1)) := by
+  have hp := hpf.out
+  obtain ⟨B, rfl⟩ := hdiv
+  set m := p ^ (N - 1)
+  have hm : 0 < m := pow_pos hp.pos _
+  have hpm : p ^ N = p * m := by rw [← pow_succ']; congr 1; omega
+  have hΦ : (cyclotomic (p ^ N) (ZMod p)) = ∑ i ∈ Finset.range p, (X ^ m) ^ i := by
+    obtain ⟨n, rfl⟩ : ∃ n, N = n + 1 := ⟨N - 1, by omega⟩
+    simpa [m] using cyclotomic_prime_pow_eq_geom_sum (R := ZMod p) hp (n := n)
+  have hBdeg : ∀ t, m ≤ t → B.coeff t = 0 := by
+    intro t ht
+    rcases eq_or_ne B 0 with rfl | hB
+    · simp
+    apply coeff_eq_zero_of_natDegree_lt
+    have hmon : (cyclotomic (p ^ N) (ZMod p)).Monic := cyclotomic.monic _ _
+    rw [hmon.natDegree_mul' (by simpa [hmon.leadingCoeff] using hB), natDegree_cyclotomic,
+      Nat.totient_prime_pow hp (by omega)] at hdeg
+    have : p ^ (N - 1) * (p - 1) + m = p ^ N := by
+      rw [hpm]; have := hp.two_le
+      rw [show p * m = (p - 1) * m + m by
+        rw [Nat.sub_mul, one_mul, Nat.sub_add_cancel (Nat.le_mul_of_pos_left m hp.pos)]]
+      ring
+    omega
+  have key : ∀ t, t < p * m → (cyclotomic (p ^ N) (ZMod p) * B).coeff t = B.coeff (t % m) := by
+    intro t ht
+    rw [hΦ, Finset.sum_mul, Polynomial.finsetSum_coeff]
+    simp_rw [← pow_mul, coeff_X_pow_mul']
+    rw [Finset.sum_eq_single (t / m)]
+    · rw [if_pos (by rw [mul_comm]; exact Nat.div_mul_le_self t m), Nat.mod_eq_sub_div_mul, mul_comm]
+    · intro l _ hl
+      split_ifs with hle
+      · apply hBdeg
+        have : l < t / m := by
+          rcases lt_or_gt_of_ne hl with h | h
+          · exact h
+          · exfalso
+            have : (t / m + 1) * m ≤ m * l := by rw [mul_comm m]; exact Nat.mul_le_mul_right m h
+            have := Nat.lt_div_mul_add (a := t) hm
+            nlinarith
+        have h2 : m * (l + 1) ≤ t := by
+          calc m * (l + 1) ≤ m * (t / m) := Nat.mul_le_mul_left m this
+            _ ≤ t := Nat.mul_div_le t m
+        rw [mul_add, mul_one] at h2
+        omega
+      · rfl
+    · intro h; exfalso; apply h
+      rw [Finset.mem_range]
+      exact Nat.div_lt_of_lt_mul (by rwa [mul_comm])
+  rw [hpm] at hk
+  rw [key k hk, key _ (lt_of_lt_of_le (Nat.mod_lt _ hm) (Nat.le_mul_of_pos_left m hp.pos)),
+    Nat.mod_mod]
+
+lemma norm_intCast_le (c : ℤ) : ‖(c : ℂ_[p])‖ ≤ 1 := by
+  rw [show (c : ℂ_[p]) = algebraMap ℚ_[p] ℂ_[p] (c : ℚ_[p]) by simp, norm_algebraMap']
+  exact Padic.norm_int_le_one c
+
+lemma norm_intCast_eq_one {c : ℤ} (hc : ¬ (p : ℤ) ∣ c) : ‖(c : ℂ_[p])‖ = 1 := by
+  rw [show (c : ℂ_[p]) = algebraMap ℚ_[p] ℂ_[p] (c : ℚ_[p]) by simp, norm_algebraMap']
+  refine le_antisymm (Padic.norm_int_le_one c) (not_lt.mp fun h => hc ?_)
+  have h' : ‖((c : ℤ_[p]) : ℚ_[p])‖ < 1 := by rwa [PadicInt.coe_intCast]
+  exact (PadicInt.norm_int_lt_one_iff_dvd c).mp (by rwa [PadicInt.norm_def])
+
+lemma norm_intCast_le_p {c : ℤ} (hc : (p : ℤ) ∣ c) : ‖(c : ℂ_[p])‖ ≤ ‖(p : ℂ_[p])‖ := by
+  obtain ⟨d, rfl⟩ := hc
+  push_cast
+  rw [norm_mul]
+  exact mul_le_of_le_one_right (norm_nonneg _) (norm_intCast_le d)
+
+lemma key_div (N : ℕ) (hN : 1 ≤ N) (ζ : ℂ_[p]) (hζ : IsPrimitiveRoot ζ (p ^ N)) (Q : ℤ[X])
+    (hQ : ‖aeval ζ Q‖ ≤ ‖(p : ℂ_[p])‖) :
+    cyclotomic (p ^ N) (ZMod p) ∣ Q.map (Int.castRingHom (ZMod p)) := by
+  have hp := hpf.out
+  set Φ := cyclotomic (p ^ N) ℤ
+  have hΦm : Φ.Monic := cyclotomic.monic _ _
+  set R := Q %ₘ Φ
+  have hQR : Q = R + Φ * (Q /ₘ Φ) := (modByMonic_add_div Q Φ).symm
+  have hζΦ : aeval ζ Φ = 0 := by
+    rw [aeval_def, eval₂_eq_eval_map, map_cyclotomic]
+    exact (IsPrimitiveRoot.isRoot_cyclotomic (pow_pos hp.pos N) hζ)
+  have hRζ : aeval ζ R = aeval ζ Q := by
+    conv_rhs => rw [hQR]
+    rw [map_add, map_mul, hζΦ, zero_mul, add_zero]
+  -- all coefficients of `R` are divisible by `p`
+  suffices hR : R.map (Int.castRingHom (ZMod p)) = 0 by
+    rw [hQR, Polynomial.map_add, hR, zero_add, Polynomial.map_mul, map_cyclotomic]
+    exact dvd_mul_right _ _
+  set T := taylor 1 R
+  suffices hT : T.map (Int.castRingHom (ZMod p)) = 0 by
+    have : R = taylor (-1) T := by simp [T, taylor_taylor]
+    rw [this, map_taylor, hT]; simp
+  -- otherwise, look at the first coefficient of `T` prime to `p`
+  by_contra hne
+  have hex : ∃ i, ¬ (p : ℤ) ∣ T.coeff i := by
+    by_contra h
+    push Not at h
+    apply hne
+    ext i
+    simp only [coeff_map, eq_intCast, coeff_zero, ZMod.intCast_zmod_eq_zero_iff_dvd]
+    exact_mod_cast h i
+  set i₀ := Nat.find hex
+  have hi₀ : ¬ (p : ℤ) ∣ T.coeff i₀ := Nat.find_spec hex
+  have hlt : ∀ i < i₀, (p : ℤ) ∣ T.coeff i := fun i hi => by
+    simpa using Nat.find_min hex hi
+  -- degrees
+  have hφpos : 0 < (p ^ N).totient := Nat.totient_pos.mpr (pow_pos hp.pos _)
+  have hRdeg : R.natDegree < (p ^ N).totient := by
+    have hdeg : Φ.natDegree = (p ^ N).totient := natDegree_cyclotomic _ _
+    rcases eq_or_ne R 0 with h | h
+    · rw [h, natDegree_zero]; exact hφpos
+    · exact (natDegree_modByMonic_lt Q hΦm (by
+        intro h1; rw [h1, natDegree_one] at hdeg; omega)).trans_eq hdeg
+  have hi₀deg : i₀ < (p ^ N).totient := by
+    by_contra hge
+    push Not at hge
+    apply hi₀
+    rw [coeff_eq_zero_of_natDegree_lt (by rw [natDegree_taylor]; omega)]
+    exact dvd_zero _
+  -- norms
+  set π := ζ - 1
+  set ρ := ‖π‖
+  have hρφ : ρ ^ (p ^ N).totient = ‖(p : ℂ_[p])‖ := by
+    have : NeZero (p ^ N) := ⟨pow_ne_zero _ hp.ne_zero⟩
+    have h := hζ.norm_sub_one_pow_totient
+    obtain ⟨k, rfl⟩ : ∃ k, N = k + 1 := ⟨N - 1, by omega⟩
+    rwa [eval_one_cyclotomic_prime_pow] at h
+  have hρ1 : ρ < 1 := EvalAux.norm_sub_one_lt hN hζ
+  have hρ0 : 0 < ρ := by
+    have hpn : (0 : ℝ) < ‖(p : ℂ_[p])‖ := norm_pos_iff.mpr (by exact_mod_cast hp.ne_zero)
+    rw [← hρφ] at hpn
+    by_contra h
+    have h0 : ρ = 0 := le_antisymm (not_lt.mp h) (norm_nonneg _)
+    rw [h0, zero_pow hφpos.ne'] at hpn
+    exact lt_irrefl _ hpn
+  -- evaluation as a sum
+  have heval : aeval ζ R = ∑ i ∈ Finset.range (T.natDegree + 1), (T.coeff i : ℂ_[p]) * π ^ i := by
+    have hT : (taylor 1 R).map (algebraMap ℤ ℂ_[p]) = taylor 1 (R.map (algebraMap ℤ ℂ_[p])) := by
+      rw [map_taylor, map_one]
+    rw [aeval_def, eval₂_eq_eval_map, show ζ = π + 1 by simp [π], ← taylor_eval, ← hT,
+      eval_eq_sum_range' (n := T.natDegree + 1)]
+    · refine Finset.sum_congr (by simp [T]) fun x _ => ?_
+      rw [coeff_map, eq_intCast]
+    · exact lt_of_le_of_lt natDegree_map_le (Nat.lt_succ_self _)
+  have hmem : i₀ ∈ Finset.range (T.natDegree + 1) := by
+    rw [Finset.mem_range, Nat.lt_succ_iff]
+    exact le_natDegree_of_ne_zero fun h => hi₀ (by rw [h]; exact dvd_zero _)
+  rw [← Finset.add_sum_erase _ _ hmem] at heval
+  set C := max (ρ ^ (p ^ N).totient) (ρ ^ (i₀ + 1))
+  have hC : C < ρ ^ i₀ := max_lt (pow_lt_pow_right_of_lt_one₀ hρ0 hρ1 hi₀deg)
+    (pow_lt_pow_right_of_lt_one₀ hρ0 hρ1 (Nat.lt_succ_self _))
+  have hrest : ‖∑ i ∈ (Finset.range (T.natDegree + 1)).erase i₀, (T.coeff i : ℂ_[p]) * π ^ i‖ ≤ C := by
+    apply IsUltrametricDist.norm_sum_le_of_forall_le_of_nonneg (by positivity)
+    intro i hi
+    rw [Finset.mem_erase] at hi
+    rw [norm_mul, norm_pow]
+    rcases lt_or_gt_of_ne hi.1 with h | h
+    · calc ‖(T.coeff i : ℂ_[p])‖ * ρ ^ i ≤ ‖(p : ℂ_[p])‖ * 1 :=
+            mul_le_mul (norm_intCast_le_p (hlt i h)) (pow_le_one₀ hρ0.le hρ1.le) (by positivity)
+              (norm_nonneg _)
+        _ = ρ ^ (p ^ N).totient := by rw [mul_one, hρφ]
+        _ ≤ C := le_max_left _ _
+    · calc ‖(T.coeff i : ℂ_[p])‖ * ρ ^ i ≤ 1 * ρ ^ (i₀ + 1) :=
+            mul_le_mul (norm_intCast_le _) (pow_le_pow_of_le_one hρ0.le hρ1.le h) (by positivity)
+              zero_le_one
+        _ ≤ C := by rw [one_mul]; exact le_max_right _ _
+  have hfirst : ‖(T.coeff i₀ : ℂ_[p]) * π ^ i₀‖ = ρ ^ i₀ := by
+    rw [norm_mul, norm_pow, norm_intCast_eq_one hi₀, one_mul]
+  have hnorm : ‖aeval ζ R‖ = ρ ^ i₀ := by
+    rw [heval, IsUltrametricDist.norm_add_eq_max_of_norm_ne_norm (by
+      rw [hfirst]; exact (lt_of_le_of_lt hrest hC).ne'), hfirst]
+    exact max_eq_left (le_trans hrest hC.le)
+  rw [hRζ] at hnorm
+  rw [hnorm, ← hρφ] at hQ
+  have := (pow_le_pow_iff_right_of_lt_one₀ hρ0 hρ1).mp hQ
+  omega
+
+variable {E : WeierstrassCurve ℚ} [E.IsElliptic] {M : ℕ} [NeZero M] {F : HeckeRing.GL2.Newform M 2}
+
+lemma modSymRat_spec {D : ℕ} (hD : 0 < D) (hDint : ∀ x : ℚ, ∃ n : ℤ, (D : ℝ) * modSym E F x = n)
+    (x : ℚ) : ∃ n : ℤ, modSymRat E F x = n / D ∧ ((modSymRat E F x : ℚ) : ℝ) = modSym E F x := by
+  obtain ⟨n, hn⟩ := hDint x
+  have hD' : (D : ℝ) ≠ 0 := by exact_mod_cast hD.ne'
+  have hr : ((n / D : ℚ) : ℝ) = modSym E F x := by
+    push_cast; field_simp; linarith
+  have hex : ∃ r : ℚ, (r : ℝ) = modSym E F x := ⟨_, hr⟩
+  have hc : modSymRat E F x = hex.choose := by simp [modSymRat, hex]
+  have h1 : modSymRat E F x = n / D := by
+    rw [hc]; exact_mod_cast hex.choose_spec.trans hr.symm
+  exact ⟨n, h1, by rw [hc]; exact hex.choose_spec⟩
+
+lemma S_eq_Ssym {D : ℕ} (hD : 0 < D) (hDint : ∀ x : ℚ, ∃ n : ℤ, (D : ℝ) * modSym E F x = n)
+    (p j : ℕ) [Fact p.Prime] (a : (ZMod (p ^ j))ˣ) :
+    S E F p j a = ((Ssym (modSymRat E F) p j a : ℚ) : ℝ) := by
+  unfold S Ssym
+  push_cast
+  exact Finset.sum_congr rfl fun η _ => by obtain ⟨_, _, h⟩ := modSymRat_spec hD hDint (E := E) (F := F) ((((η * a : (ZMod (p ^ j))ˣ) : ZMod (p ^ j)).val : ℚ) / (p ^ j : ℚ)); exact_mod_cast h.symm
+
+lemma Ssym_int {D : ℕ} (hD : 0 < D) (hDint : ∀ x : ℚ, ∃ n : ℤ, (D : ℝ) * modSym E F x = n)
+    (p j : ℕ) [Fact p.Prime] (a : (ZMod (p ^ j))ˣ) :
+    ∃ n : ℤ, (D : ℚ) * Ssym (modSymRat E F) p j a = n := by
+  have hD' : (D : ℚ) ≠ 0 := by exact_mod_cast hD.ne'
+  choose n hn using fun x => modSymRat_spec (E := E) (F := F) hD hDint x
+  refine ⟨∑ η ∈ (Delta p j : Set (ZMod (p ^ j))ˣ).toFinset,
+    n ((((η * a : (ZMod (p ^ j))ˣ) : ZMod (p ^ j)).val : ℚ) / (p ^ j : ℚ)), ?_⟩
+  unfold Ssym
+  rw [Finset.mul_sum]; push_cast
+  refine Finset.sum_congr rfl fun η _ => ?_
+  rw [(hn _).1]; field_simp
+
+lemma Ssym_mul_Delta (sym : ℚ → ℚ) (p j : ℕ) [Fact p.Prime] (a η : (ZMod (p ^ j))ˣ)
+    (hη : η ∈ Delta p j) : Ssym sym p j (η * a) = Ssym sym p j a := by
+  unfold Ssym
+  refine Finset.sum_nbij' (fun x => x * η) (fun x => x * η⁻¹) ?_ ?_ ?_ ?_ ?_
+  · intro x hx; simp only [Set.mem_toFinset, SetLike.mem_coe] at hx ⊢; exact mul_mem hx hη
+  · intro x hx; simp only [Set.mem_toFinset, SetLike.mem_coe] at hx ⊢
+    exact mul_mem hx (inv_mem hη)
+  · intro x _; simp
+  · intro x _; simp
+  · intro x _; simp only [mul_assoc]
+
+/-- the image of `γ` modulo `p^j` -/
+noncomputable abbrev gq (p : ℕ) [Fact p.Prime] (γ : ℤ_[p]ˣ) (j : ℕ) : (ZMod (p ^ j))ˣ :=
+  Units.map (PadicInt.toZModPow j).toMonoidHom γ
+
+lemma red_gq (p : ℕ) [Fact p.Prime] (γ : ℤ_[p]ˣ) (j : ℕ) : redUnits p j (gq p γ j) = gq p γ (j - 1) := by
+  ext
+  simp only [redUnits, ZMod.unitsMap_val, Units.coe_map]
+  exact RingHom.congr_fun (PadicInt.zmod_cast_comp_toZModPow (j - 1) j (Nat.sub_le j 1)) _
+
+lemma orderOf_mk_gq (p : ℕ) [Fact p.Prime] (hp : p ≠ 2) (γ : ℤ_[p]ˣ) (hγ : IsTopGenerator p γ)
+    (j : ℕ) (hj : 2 ≤ j) :
+    orderOf (QuotientGroup.mk (s := Delta p j) (gq p γ j)) = p ^ (j - 1) := by
+  obtain ⟨hc, ht⟩ := generator_generates_quotient p hp γ hγ j hj
+  rw [← hc, ← Nat.card_zpowers, ht, Subgroup.card_top]
+
+lemma exists_exp (p : ℕ) [Fact p.Prime] (hp : p ≠ 2) (γ : ℤ_[p]ˣ) (hγ : IsTopGenerator p γ)
+    (j : ℕ) (hj : 2 ≤ j) (a : (ZMod (p ^ j))ˣ) :
+    ∃ k < p ^ (j - 1), ∃ η ∈ Delta p j, a = η * gq p γ j ^ k := by
+  obtain ⟨-, ht⟩ := generator_generates_quotient p hp γ hγ j hj
+  obtain ⟨m, hm⟩ := Subgroup.mem_zpowers_iff.mp
+    (ht ▸ Subgroup.mem_top (QuotientGroup.mk (s := Delta p j) a))
+  have hord := orderOf_mk_gq p hp γ hγ j hj
+  have hpos : (0 : ℤ) < (p ^ (j - 1) : ℕ) := by exact_mod_cast pow_pos (Fact.out : p.Prime).pos _
+  set k := (m % ((p ^ (j - 1) : ℕ) : ℤ)).toNat
+  have hk : (k : ℤ) = m % ((p ^ (j - 1) : ℕ) : ℤ) := Int.toNat_of_nonneg (Int.emod_nonneg _ hpos.ne')
+  refine ⟨k, by have := Int.emod_lt_of_pos m hpos; omega, (gq p γ j ^ k)⁻¹ * a, ?_,
+    by rw [mul_comm ((gq p γ j ^ k)⁻¹) a, mul_assoc, inv_mul_cancel, mul_one]⟩
+  have : (QuotientGroup.mk (s := Delta p j) (gq p γ j)) ^ k = QuotientGroup.mk a := by
+    rw [← hm, ← zpow_natCast, hk, ← hord, zpow_mod_orderOf]
+  rw [← QuotientGroup.mk_pow, QuotientGroup.eq] at this
+  exact this
+
+lemma exp_congr (p : ℕ) [Fact p.Prime] (hp : p ≠ 2) (γ : ℤ_[p]ˣ) (hγ : IsTopGenerator p γ)
+    (j : ℕ) (hj : 2 ≤ j) (k k' : ℕ) (η η' : (ZMod (p ^ j))ˣ) (hη : η ∈ Delta p j)
+    (hη' : η' ∈ Delta p j)
+    (h : redUnits p j (η * gq p γ j ^ k) = redUnits p j (η' * gq p γ j ^ k')) :
+    k % p ^ (j - 2) = k' % p ^ (j - 2) := by
+  rcases eq_or_lt_of_le hj with rfl | hj3
+  · simp [Nat.mod_one]
+  have hbij := delta_reduction_bijective p (j - 1) j (by omega) (Nat.sub_le j 1)
+  have h1 : redUnits p j η ∈ Delta p (j - 1) := hbij.mapsTo hη
+  have h1' : redUnits p j η' ∈ Delta p (j - 1) := hbij.mapsTo hη'
+  rw [map_mul, map_mul, map_pow, map_pow, red_gq] at h
+  have hord := orderOf_mk_gq p hp γ hγ (j - 1) (by omega)
+  rw [show j - 1 - 1 = j - 2 by omega] at hord
+  have : (QuotientGroup.mk (s := Delta p (j - 1)) (gq p γ (j - 1))) ^ k =
+      (QuotientGroup.mk (s := Delta p (j - 1)) (gq p γ (j - 1))) ^ k' := by
+    rw [← QuotientGroup.mk_pow, ← QuotientGroup.mk_pow, QuotientGroup.eq]
+    have h2 : gq p γ (j - 1) ^ k' = ((redUnits p j η')⁻¹ * redUnits p j η) * gq p γ (j - 1) ^ k := by
+      rw [mul_assoc, h, inv_mul_cancel_left]
+    have e : (gq p γ (j - 1) ^ k)⁻¹ * gq p γ (j - 1) ^ k' =
+        ((redUnits p j η')⁻¹ * redUnits p j η) := by
+      rw [h2, mul_comm _ (gq p γ (j - 1) ^ k), inv_mul_cancel_left]
+    rw [e]
+    exact mul_mem (inv_mem h1') h1
+  set X := (QuotientGroup.mk (s := Delta p (j - 1)) (gq p γ (j - 1)))
+  have hpos : 0 < orderOf X := by rw [hord]; exact pow_pos (Fact.out : p.Prime).pos _
+  rw [← hord]
+  exact pow_injOn_Iio_orderOf (Nat.mod_lt _ hpos) (Nat.mod_lt _ hpos)
+    (by simp only [pow_mod_orderOf]; exact this)
+
+lemma gap_core {D : ℕ} (hD : 0 < D) (hDint : ∀ x : ℚ, ∃ n : ℤ, (D : ℝ) * modSym E F x = n)
+    (p : ℕ) [hpf : Fact p.Prime] (hp : p ≠ 2) (γ : ℤ_[p]ˣ) (hγ : IsTopGenerator p γ)
+    (j : ℕ) (hj : 2 ≤ j)
+    (hbound : ∀ ζ : ℂ_[p], IsPrimitiveRoot ζ (p ^ (j - 1)) →
+      ‖aeval ζ (genPoly (modSymRat E F) p γ j)‖ ≤ ‖(p : ℂ_[p])‖) :
+    GapProperty E F D p j := by
+  choose n hn using fun k : ℕ => Ssym_int (E := E) (F := F) hD hDint p j (gq p γ j ^ k)
+  set Qz : ℤ[X] := ∑ k ∈ Finset.range (p ^ (j - 1)), monomial k (n k)
+  have hcoeff : ∀ k < p ^ (j - 1), Qz.coeff k = n k := by
+    intro k hk
+    rw [finsetSum_coeff, Finset.sum_eq_single k]
+    · simp
+    · intro b _ hb; simp [coeff_monomial, hb]
+    · intro h; exact absurd (Finset.mem_range.mpr hk) h
+  have hdeg : Qz.natDegree < p ^ (j - 1) := by
+    have hpos : 0 < p ^ (j - 1) := pow_pos hpf.out.pos _
+    have : Qz.natDegree ≤ p ^ (j - 1) - 1 := by
+      apply natDegree_sum_le_of_forall_le
+      intro k hk
+      exact (natDegree_monomial_le _).trans (by rw [Finset.mem_range] at hk; omega)
+    omega
+  have hD' : (D : ℚ) ≠ 0 := by exact_mod_cast hD.ne'
+  have haeval : ∀ ζ : ℂ_[p], aeval ζ Qz = (D : ℂ_[p]) * aeval ζ (genPoly (modSymRat E F) p γ j) := by
+    intro ζ
+    simp only [Qz, genPoly, map_sum, aeval_monomial, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun k _ => ?_
+    rw [← mul_assoc]; congr 1
+    have := congrArg (algebraMap ℚ ℂ_[p]) (hn k)
+    simp only [map_mul, map_natCast, map_intCast] at this
+    simp [← this]
+    left; rfl
+  obtain ⟨ζ, hζ⟩ : ∃ ζ : ℂ_[p], IsPrimitiveRoot ζ (p ^ (j - 1)) := by
+    have : NeZero (p ^ (j - 1)) := ⟨pow_ne_zero _ hpf.out.ne_zero⟩
+    exact HasEnoughRootsOfUnity.exists_isPrimitiveRoot _ _
+  have hdiv := key_div (j - 1) (by omega) ζ hζ Qz (by
+    rw [haeval, norm_mul]
+    exact (mul_le_of_le_one_left (norm_nonneg _) (by exact_mod_cast norm_intCast_le (D : ℤ))).trans
+      (hbound ζ hζ))
+  have hper := coeff_periodic (j - 1) (by omega) _ (lt_of_le_of_lt natDegree_map_le hdeg) hdiv
+  intro a a' haa
+  obtain ⟨k, hk, η, hη, rfl⟩ := exists_exp p hp γ hγ j hj a
+  obtain ⟨k', hk', η', hη', rfl⟩ := exists_exp p hp γ hγ j hj a'
+  have hcong := exp_congr p hp γ hγ j hj k k' η η' hη hη' haa
+  rw [show j - 2 = j - 1 - 1 by omega] at hcong
+  have hz : ((n k : ℤ) : ZMod p) = ((n k' : ℤ) : ZMod p) := by
+    have hzz : (Qz.map (Int.castRingHom (ZMod p))).coeff k =
+        (Qz.map (Int.castRingHom (ZMod p))).coeff k' := by
+      rw [hper k hk, hper k' hk', hcong]
+    rw [coeff_map, coeff_map, hcoeff k hk, hcoeff k' hk'] at hzz
+    simpa using hzz
+  obtain ⟨t, ht⟩ := (ZMod.intCast_eq_intCast_iff_dvd_sub _ _ _).mp hz
+  refine ⟨-t, ?_⟩
+  rw [S_eq_Ssym hD hDint, S_eq_Ssym hD hDint, Ssym_mul_Delta _ _ _ _ _ hη,
+    Ssym_mul_Delta _ _ _ _ _ hη']
+  have e := congrArg (fun x : ℚ => (x : ℝ)) ((hn k).trans (congrArg _ rfl))
+  have e' := congrArg (fun x : ℚ => (x : ℝ)) (hn k')
+  simp only [Rat.cast_mul, Rat.cast_natCast, Rat.cast_intCast] at e e'
+  rw [mul_sub, e, e']
+  have : ((n k' - n k : ℤ) : ℝ) = (p * t : ℤ) := by exact_mod_cast ht
+  push_cast at this ⊢
+  linarith
+
+lemma norm_evalDisc_le (L : PowerSeries ℤ_[p]) (hL : ∀ n, ¬ IsUnit (PowerSeries.coeff n L))
+    {z : ℂ_[p]} (hz : ‖z‖ < 1) : ‖evalDisc p L z‖ ≤ ‖(p : ℂ_[p])‖ := by
+  rw [EvalAux.evalDisc_eq]
+  apply IsUltrametricDist.norm_tsum_le_of_forall_le_of_nonneg (norm_nonneg _)
+  intro n
+  rw [norm_mul, norm_pow, EvalAux.norm_ι]
+  obtain ⟨d, hd⟩ := (PadicInt.norm_lt_one_iff_dvd _).mp (PadicInt.not_isUnit_iff.mp (hL n))
+  have hpn : ‖(p : ℂ_[p])‖ = ‖(p : ℤ_[p])‖ := by
+    rw [← EvalAux.norm_ι, map_natCast]
+  rw [hd, norm_mul, hpn]
+  calc ‖(p : ℤ_[p])‖ * ‖d‖ * ‖z‖ ^ n ≤ ‖(p : ℤ_[p])‖ * 1 * 1 := by
+        gcongr
+        · exact PadicInt.norm_le_one d
+        · exact pow_le_one₀ (norm_nonneg _) hz.le
+    _ = _ := by ring
+
+lemma norm_aeval_int_le (Q : ℤ[X]) {ζ : ℂ_[p]} (hζ : ‖ζ‖ ≤ 1) : ‖aeval ζ Q‖ ≤ 1 := by
+  rw [aeval_eq_sum_range]
+  apply IsUltrametricDist.norm_sum_le_of_forall_le_of_nonneg zero_le_one
+  intro i _
+  rw [zsmul_eq_mul, norm_mul, norm_pow]
+  exact mul_le_one₀ (norm_intCast_le _) (by positivity) (pow_le_one₀ (norm_nonneg _) hζ)
+
+lemma norm_root_eq_one {N : ℕ} (hN : 0 < N) {ζ : ℂ_[p]} (hζ : IsPrimitiveRoot ζ N) : ‖ζ‖ = 1 := by
+  have h := congrArg norm hζ.pow_eq_one
+  rw [norm_pow, norm_one] at h
+  exact (pow_eq_one_iff_of_nonneg (norm_nonneg _) hN.ne').mp h
+
+end GapAux
+
+open GapAux in
 /-- §1, (gap), ordinary case: if `μ(L_p(E)) ≠ 0` then `p ∣ D(S(a) - S(a'))` on fibers modulo
 `q/p`, for every `j ≥ 2`. -/
 theorem gap_of_ordinary (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M]
@@ -883,8 +1261,19 @@ theorem gap_of_ordinary (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZ
     (hex : ∃ L, IsOrdinaryInterpolant (modSymRat E F) p (ap E p) γ L)
     (hmu : ¬ MuVanishes p (ordinaryPAdicL E F p γ)) (j : ℕ) (hj : 2 ≤ j) :
     GapProperty E F D p j := by
-  sorry
+  have hL : ordinaryPAdicL E F p γ = hex.choose := by simp [ordinaryPAdicL, hex]
+  have hspec := hex.choose_spec
+  rw [hL] at hmu
+  have hmu' : ∀ n, ¬ IsUnit (PowerSeries.coeff n hex.choose) := fun n h => hmu ⟨n, h⟩
+  refine gap_core hD hDint p (by omega) γ hγ j hj fun ζ hζ => ?_
+  rw [hspec j hj ζ hζ, norm_mul, norm_pow]
+  have hz := EvalAux.norm_sub_one_lt (by omega) hζ
+  have hα : ‖algebraMap ℚ_[p] ℂ_[p] ((unitRoot p (ap E p) : ℤ_[p]) : ℚ_[p])‖ ≤ 1 := by
+    rw [← EvalAux.ι_apply, EvalAux.norm_ι]; exact PadicInt.norm_le_one _
+  exact (mul_le_of_le_one_left (norm_nonneg _) (pow_le_one₀ (norm_nonneg _) hα)).trans
+    (norm_evalDisc_le _ hmu' hz)
 
+open GapAux in
 /-- §1, (gap), signed case: if `μ(L_p^±(E)) ≠ 0` then (gap) holds for every `j ≥ 2` of the
 corresponding parity (`e = 0`: even, `e = 1`: odd). -/
 theorem gap_of_signed (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M]
@@ -895,7 +1284,25 @@ theorem gap_of_signed (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZer
     (hex : ∃ L, IsSignedInterpolant (modSymRat E F) p e γ L)
     (hmu : ¬ MuVanishes p (signedPAdicL E F p e γ)) (j : ℕ) (hj : 2 ≤ j) (hje : j % 2 = e) :
     GapProperty E F D p j := by
-  sorry
+  have hL : signedPAdicL E F p e γ = hex.choose := by simp [signedPAdicL, hex]
+  have hspec := hex.choose_spec
+  rw [hL] at hmu
+  have hmu' : ∀ n, ¬ IsUnit (PowerSeries.coeff n hex.choose) := fun n h => hmu ⟨n, h⟩
+  refine gap_core hD hDint p (by omega) γ hγ j hj fun ζ hζ => ?_
+  rw [hspec j hj hje ζ hζ, norm_mul, norm_mul, norm_pow, norm_neg, norm_one, one_pow, one_mul]
+  have hz := EvalAux.norm_sub_one_lt (by omega) hζ
+  have hζ1 := norm_root_eq_one (pow_pos (Fact.out : p.Prime).pos _) hζ
+  have hprod : ‖∏ i ∈ (Finset.Ico 1 (j - 1)).filter (fun i => i % 2 = j % 2),
+      aeval ζ (cyclotomic (p ^ i) ℚ)‖ ≤ 1 := by
+    rw [norm_prod]
+    apply Finset.prod_le_one₀ (fun _ _ => norm_nonneg _)
+    intro i _
+    have : aeval ζ (cyclotomic (p ^ i) ℚ) = aeval ζ (cyclotomic (p ^ i) ℤ) := by
+      rw [aeval_def, aeval_def, eval₂_eq_eval_map, eval₂_eq_eval_map, map_cyclotomic,
+        map_cyclotomic]
+    rw [this]
+    exact norm_aeval_int_le _ hζ1.le
+  exact (mul_le_of_le_one_left (norm_nonneg _) hprod).trans (norm_evalDisc_le _ hmu' hz)
 
 section SpacingAux
 open Finset
