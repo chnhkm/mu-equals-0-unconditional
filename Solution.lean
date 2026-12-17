@@ -20,6 +20,8 @@ import Mathlib.NumberTheory.ModularForms.LFunction
 import Mathlib.NumberTheory.DirichletCharacter.GaussSum
 import Mathlib.NumberTheory.Height.NumberField
 import Mathlib.NumberTheory.MulChar.Duality
+import Mathlib.NumberTheory.Padics.Hensel
+import TauCeti.AlgebraicGeometry.EllipticCurve.HasseBound
 
 set_option autoImplicit false
 
@@ -228,7 +230,25 @@ theorem modSymRat_cast (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZe
 /-- §1 (Hasse): for a good prime `p ≥ 5`, `p ∣ a_p` forces `a_p = 0`. -/
 theorem ap_eq_zero_of_dvd (E : WeierstrassCurve ℚ) [E.IsElliptic] (p : ℕ) [Fact p.Prime]
     (hp5 : 5 ≤ p) (hgood : IsGoodPrime E p) (hdvd : (p : ℤ) ∣ ap E p) : ap E p = 0 := by
-  sorry
+  have hcard : Nat.card (IsLocalRing.ResidueField ℤ_[p]) = p := by
+    rw [Nat.card_congr PadicInt.residueField.toEquiv, Nat.card_zmod]
+  have h := WeierstrassCurve.abs_frobeniusTrace_le_two_mul_sqrt_card
+    (((E.baseChange ℚ_[p]).minimal ℤ_[p]).reduction ℤ_[p])
+  rw [hcard] at h
+  change |((ap E p : ℤ) : ℝ)| ≤ _ at h
+  obtain ⟨k, hk⟩ := hdvd
+  by_contra hne
+  have hk0 : k ≠ 0 := by rintro rfl; simp at hk; exact hne hk
+  have hp0 : (0 : ℝ) < p := by exact_mod_cast (Fact.out : p.Prime).pos
+  have h1 : (p : ℝ) ≤ |((ap E p : ℤ) : ℝ)| := by
+    rw [hk]; push_cast; rw [abs_mul, abs_of_pos hp0]
+    have : (1 : ℝ) ≤ |(k : ℝ)| := by
+      rw [← Int.cast_abs]; exact_mod_cast Int.one_le_abs hk0
+    nlinarith
+  have h5 : (5 : ℝ) ≤ p := by exact_mod_cast hp5
+  have hs : Real.sqrt p * Real.sqrt p = p := Real.mul_self_sqrt hp0.le
+  have hs0 : 0 ≤ Real.sqrt p := Real.sqrt_nonneg _
+  nlinarith
 
 /-- §1: compatibility of `a_p` with Mathlib's `L`-function coefficients at good primes. -/
 theorem ap_eq_LFunction (E : WeierstrassCurve ℚ) [E.IsElliptic] (p : ℕ) [Fact p.Prime]
@@ -239,7 +259,47 @@ theorem ap_eq_LFunction (E : WeierstrassCurve ℚ) [E.IsElliptic] (p : ℕ) [Fac
 theorem unitRoot_spec (p : ℕ) [Fact p.Prime] (a : ℤ) (ha : ¬ (p : ℤ) ∣ a) :
     IsUnit (unitRoot p a) ∧ unitRoot p a ^ 2 - a * unitRoot p a + p = 0 ∧
       ∀ β : ℤ_[p], IsUnit β → β ^ 2 - a * β + p = 0 → β = unitRoot p a := by
-  sorry
+  have hna : ‖(a : ℤ_[p])‖ = 1 := by
+    rw [← PadicInt.isUnit_iff, ← not_not (a := IsUnit _), PadicInt.not_isUnit_iff,
+      PadicInt.norm_int_lt_one_iff_dvd]
+    exact ha
+  have hex : ∃ α : ℤ_[p], IsUnit α ∧ α ^ 2 - a * α + p = 0 := by
+    let F : ℤ[X] := X ^ 2 - C a * X + C (p : ℤ)
+    have hF : ∀ z : ℤ_[p], F.aeval z = z ^ 2 - a * z + p := by
+      intro z; simp [F]
+    have hF' : ∀ z : ℤ_[p], F.derivative.aeval z = 2 * z - a := by
+      intro z; simp [F]; left; exact map_ofNat (aeval z) 2
+    have hd : ‖F.derivative.aeval (a : ℤ_[p])‖ = 1 := by
+      rw [hF']; ring_nf; simpa using hna
+    have hnorm : ‖F.aeval (a : ℤ_[p])‖ < ‖F.derivative.aeval (a : ℤ_[p])‖ ^ 2 := by
+      rw [hd, hF]; ring_nf
+      simpa using PadicInt.norm_p_lt_one (p := p)
+    obtain ⟨z, hz, hza, -, -⟩ := hensels_lemma hnorm
+    refine ⟨z, ?_, by rwa [hF] at hz⟩
+    rw [hd] at hza
+    by_contra hzu
+    rw [PadicInt.not_isUnit_iff] at hzu
+    have : ‖(a : ℤ_[p])‖ < 1 := by
+      have h := PadicInt.nonarchimedean z (-(z - a))
+      rw [norm_neg] at h
+      have : z + -(z - a) = a := by ring
+      rw [this] at h
+      exact lt_of_le_of_lt h (max_lt hzu hza)
+    linarith
+  have hspec := hex.choose_spec
+  have hdef : unitRoot p a = hex.choose := by simp [unitRoot, hex]
+  refine ⟨hdef ▸ hspec.1, hdef ▸ hspec.2, ?_⟩
+  intro β hβ hβeq
+  rw [hdef]
+  set α := hex.choose
+  by_contra hne
+  have h1 : (β - α) * (β + α - a) = 0 := by linear_combination hβeq - hspec.2
+  have h2 : β + α - a = 0 := (mul_eq_zero.mp h1).resolve_left (sub_ne_zero.mpr hne)
+  have h3 : β * α = p := by linear_combination (-1 : ℤ_[p]) * hβeq + β * h2
+  have : IsUnit (p : ℤ_[p]) := h3 ▸ hβ.mul hspec.1
+  rw [PadicInt.isUnit_iff] at this
+  have := PadicInt.norm_p_lt_one (p := p)
+  linarith
 
 /-- §1: uniqueness of the ordinary series (so `ordinaryPAdicL` is canonical). -/
 theorem ordinaryInterpolant_unique (sym : ℚ → ℚ) (p : ℕ) [Fact p.Prime] (a : ℤ)
@@ -275,10 +335,70 @@ theorem exists_signedInterpolant (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : 
         ∃ L, IsSignedInterpolant (modSymRat E F) p e γ L := by
   sorry
 
+lemma mem_Delta {p j : ℕ} {η : (ZMod (p ^ j))ˣ} : η ∈ Delta p j ↔ η ^ (p - 1) = 1 := by
+  simp [Delta, MonoidHom.mem_ker]
+
+lemma card_units_pow (p j : ℕ) [hp : Fact p.Prime] (hj : 1 ≤ j) :
+    Nat.card (ZMod (p ^ j))ˣ = p ^ (j - 1) * (p - 1) := by
+  rw [Nat.card_eq_fintype_card, ZMod.card_units_eq_totient, Nat.totient_prime_pow hp.out (by omega)]
+
+lemma pow_eq_one_of_red (p j : ℕ) [hp : Fact p.Prime] (hj : 1 ≤ j) (κ : (ZMod (p ^ j))ˣ)
+    (hκ : ZMod.unitsMap (dvd_pow_self p (by omega : j ≠ 0)) κ = 1) : κ ^ (p ^ (j - 1)) = 1 := by
+  set f := ZMod.unitsMap (dvd_pow_self p (by omega : j ≠ 0))
+  have hs : Function.Surjective f := ZMod.unitsMap_surjective _
+  have hc := Subgroup.card_ker_mul_card_of_surjective (f := f) hs
+  rw [card_units_pow p j hj] at hc
+  have hp1 : Nat.card (ZMod p)ˣ = p - 1 := by
+    simpa using card_units_pow p 1 le_rfl
+  rw [hp1] at hc
+  have hpos : 0 < p - 1 := by have := hp.out.two_le; omega
+  have hker : Nat.card f.ker = p ^ (j - 1) := Nat.eq_of_mul_eq_mul_right hpos hc
+  have h := pow_card_eq_one' (G := f.ker) (x := ⟨κ, hκ⟩)
+  rw [hker] at h
+  simpa using congrArg Subtype.val h
+
+lemma coprime_pred_pow (p n : ℕ) [hp : Fact p.Prime] : Nat.Coprime (p - 1) (p ^ n) := by
+  apply Nat.Coprime.pow_right
+  have h2 := hp.out.two_le
+  have : Nat.Coprime (p - 1) (p - 1 + 1) := by simp
+  rwa [Nat.sub_add_cancel (by omega)] at this
+
 /-- §1: "Reduction identifies `Δ` with its counterpart at any lower positive exponent." -/
 theorem delta_reduction_bijective (p : ℕ) [Fact p.Prime] (i j : ℕ) (hi : 1 ≤ i) (hij : i ≤ j) :
     Set.BijOn (ZMod.unitsMap (pow_dvd_pow p hij)) (Delta p j) (Delta p i) := by
-  sorry
+  have hp := (Fact.out : p.Prime)
+  set r := ZMod.unitsMap (pow_dvd_pow p hij)
+  refine ⟨?_, ?_, ?_⟩
+  · intro η hη
+    simp only [SetLike.mem_coe, mem_Delta] at *
+    rw [← map_pow, hη, map_one]
+  · intro η hη η' hη' he
+    simp only [SetLike.mem_coe, mem_Delta] at hη hη'
+    set κ := η * η'⁻¹
+    have h1 : κ ^ (p - 1) = 1 := by simp [κ, mul_pow, inv_pow, hη, hη']
+    have hrκ : r κ = 1 := by simp [κ, he]
+    have h2 : κ ^ (p ^ (j - 1)) = 1 := by
+      apply pow_eq_one_of_red p j (by omega)
+      have : ZMod.unitsMap (dvd_pow_self p (by omega : j ≠ 0)) =
+          (ZMod.unitsMap (dvd_pow_self p (by omega : i ≠ 0))).comp r := by
+        simp [r, ZMod.unitsMap_comp]
+      rw [this, MonoidHom.comp_apply, hrκ, map_one]
+    have h3 := pow_gcd_eq_one.mpr ⟨h1, h2⟩
+    rw [coprime_pred_pow p (j - 1), pow_one] at h3
+    simpa [κ, mul_inv_eq_one] using h3
+  · intro ξ hξ
+    simp only [SetLike.mem_coe, mem_Delta] at hξ
+    obtain ⟨u, hu⟩ := ZMod.unitsMap_surjective (pow_dvd_pow p hij) ξ
+    refine ⟨u ^ (p ^ (j - 1)), ?_, ?_⟩
+    · simp only [SetLike.mem_coe, mem_Delta]
+      rw [← pow_mul, ← card_units_pow p j (by omega), pow_card_eq_one']
+    · show r (u ^ _) = ξ
+      rw [map_pow, hu]
+      have hmod : p ^ (j - 1) ≡ 1 [MOD orderOf ξ] := by
+        apply Nat.ModEq.of_dvd (orderOf_dvd_of_pow_eq_one hξ)
+        have : 1 ≡ p [MOD p - 1] := (Nat.modEq_iff_dvd' hp.one_le).mpr dvd_rfl
+        simpa using (this.pow (j - 1)).symm
+      rw [pow_eq_pow_iff_modEq.mpr hmod, pow_one]
 
 /-- §1: "The image of the chosen generator generates the cyclic group `G/Δ` of order
 `p^{j-1}`." -/
