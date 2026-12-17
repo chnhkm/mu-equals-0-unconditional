@@ -111,3 +111,23 @@ definitions (`unitRoot`, `ordinaryPAdicL`, `signedPAdicL`) are total: they use `
 existence proposition, and their canonicity is stated as challenge theorems. `modSymRat` involves
 no choice, because `ℚ → ℝ` is injective. `modSym` uses a Bochner integral, and its integrability
 is stated (`integrableOn_modSym`).
+
+## G. Phase 2 status of the §2 lemmas
+
+* Proved in `Solution.lean`: `height_packing`, `tame_rank_le_two`, `tail`.
+* `line_bound` is **blocked by the Ramanujan bound at finitely many primes.** The bound must hold
+  uniformly in `a`, so it needs `|λ_f(ℓ^k)| ≤ k + 1` at every prime `ℓ`.
+  * At almost all primes this follows from `IsNewformOf` together with the Hasse bound (Tau Ceti).
+  * At bad primes it follows from Tau Ceti's bad-prime results.
+  * At the finitely many good primes where `IsNewformOf` does not pin `a_ℓ(F)`, it needs either
+    Deligne's theorem (Eichler–Shimura plus Weil) or the equality `a_ℓ(F) = a_ℓ(E)` at all good
+    primes. That equality is strong multiplicity one between `F` and `E`, which presupposes
+    modularity or Chebotarev for the Galois representations. None of these is available.
+  * The other ingredient, the mean-square bound `Σ_{n ≤ x} |λ_f(n)|² ≪ x`, is available: it follows
+    from Mathlib's `CuspFormClass.exists_sum_range_norm_sq_qExpansion_coeff_le` by partial summation.
+* `lattice_count` is elementary but long. Planned route:
+  * a reduced basis, from Tau Ceti's `ZLattice.IsShortestPair`;
+  * slicing along the shortest vector, for the small-diameter case and for the second assertion via
+    anisotropic rescaling;
+  * a fundamental-parallelogram volume comparison, through Mathlib's `ZSpan.isAddFundamentalDomain`,
+    for the case `diam R ≥ D₀/l`.
