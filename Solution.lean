@@ -1603,6 +1603,426 @@ theorem spacing (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M] (
   convert key using 2
   ring
 
+namespace FourierAux
+
+/-- characters trivial on a subgroup -/
+noncomputable def Tr {n : ℕ} [NeZero n] (H : Subgroup (ZMod n)ˣ) : Finset (DirichletCharacter ℂ n) :=
+  (Set.toFinite {χ : DirichletCharacter ℂ n | ∀ h ∈ H, χ (h : ZMod n) = 1}).toFinset
+
+lemma mem_Tr {n : ℕ} [NeZero n] {H : Subgroup (ZMod n)ˣ} {χ : DirichletCharacter ℂ n} :
+    χ ∈ Tr H ↔ ∀ h ∈ H, χ (h : ZMod n) = 1 := by simp [Tr]
+
+lemma card_Tr {n : ℕ} [NeZero n] (H : Subgroup (ZMod n)ˣ) : (Tr H).card = H.index := by
+  rw [← XAux.card_trivialOn n H, Tr, ← Set.ncard_eq_toFinset_card, ← Nat.card_coe_set_eq]
+  rfl
+
+/-- orthogonality for characters trivial on `H` -/
+lemma sum_Tr {n : ℕ} [NeZero n] (H : Subgroup (ZMod n)ˣ) (u : (ZMod n)ˣ) :
+    ∑ χ ∈ Tr H, χ (u : ZMod n) = if u ∈ H then ((Tr H).card : ℂ) else 0 := by
+  split_ifs with hu
+  · rw [Finset.sum_congr rfl fun χ hχ => mem_Tr.mp hχ u hu]; simp
+  · -- a character trivial on `H` but not at `u`
+    have hex : ∃ φ : (ZMod n)ˣ →* ℂˣ, (∀ y ∈ H, φ y = 1) ∧ φ u ≠ 1 := by
+      by_contra h
+      push Not at h
+      exact hu ((CommGroup.forall_monoidHom_apply_eq_one_iff (M := ℂ) H u).mp fun φ hφ => h φ hφ)
+    obtain ⟨φ, hφH, hφu⟩ := hex
+    set χ₀ : DirichletCharacter ℂ n := MulChar.ofUnitHom φ
+    have hχ₀ : ∀ y : (ZMod n)ˣ, χ₀ y = φ y := fun y => MulChar.ofUnitHom_coe φ y
+    have hmem : χ₀ ∈ Tr H := mem_Tr.mpr fun h hh => by rw [hχ₀, hφH h hh, Units.val_one]
+    have hperm : ∑ χ ∈ Tr H, χ (u : ZMod n) = ∑ χ ∈ Tr H, (χ₀ * χ) (u : ZMod n) := by
+      refine Finset.sum_nbij' (fun χ => χ₀⁻¹ * χ) (fun χ => χ₀ * χ) ?_ ?_ ?_ ?_ ?_
+      · intro χ hχ
+        simp only [mem_Tr] at hχ ⊢
+        intro h hh
+        rw [MulChar.mul_apply, hχ h hh, MulChar.inv_apply_eq_inv', mem_Tr.mp hmem h hh]; simp
+      · intro χ hχ
+        simp only [mem_Tr] at hχ ⊢
+        intro h hh
+        rw [MulChar.mul_apply, hχ h hh, mem_Tr.mp hmem h hh, one_mul]
+      · intro χ _; simp [← mul_assoc]
+      · intro χ _; simp [← mul_assoc]
+      · intro χ _; simp [← mul_assoc]
+    have hfac : ∑ χ ∈ Tr H, (χ₀ * χ) (u : ZMod n) = χ₀ u * ∑ χ ∈ Tr H, χ (u : ZMod n) := by
+      rw [Finset.mul_sum]; rfl
+    rw [hfac] at hperm
+    have hne : (χ₀ u : ℂ) ≠ 1 := by
+      rw [hχ₀]; intro h; exact hφu (Units.ext h)
+    have : (1 - χ₀ u) * ∑ χ ∈ Tr H, χ (u : ZMod n) = 0 := by rw [sub_mul, one_mul, ← hperm, sub_self]
+    exact (mul_eq_zero.mp this).resolve_left (sub_ne_zero.mpr hne.symm)
+
+variable {p : ℕ} [hpf : Fact p.Prime]
+
+/-- the preimage of `Δ` modulo `q/p` -/
+noncomputable abbrev Hj (p j : ℕ) : Subgroup (ZMod (p ^ j))ˣ := (Delta p (j - 1)).comap (redUnits p j)
+
+lemma mem_Xchars_iff (hp : p ≠ 2) (j : ℕ) (hj : 2 ≤ j) (χ : DirichletCharacter ℂ (p ^ j)) :
+    χ ∈ Xchars p j ↔ χ ∈ Tr (Delta p j) ∧ χ ∉ Tr (Hj p j) := by
+  have hbij := delta_reduction_bijective p (j - 1) j (by omega) (Nat.sub_le j 1)
+  have htrivH : (χ ∈ Tr (Hj p j)) ↔ (χ ∈ Tr (Delta p j) ∧ χ.FactorsThrough (p ^ (j - 1))) := by
+    rw [mem_Tr, mem_Tr,
+      DirichletCharacter.factorsThrough_iff_ker_unitsMap (pow_dvd_pow p (Nat.sub_le j 1))]
+    constructor
+    · intro h
+      refine ⟨fun η hη => h η (hbij.mapsTo hη), fun κ hκ => ?_⟩
+      rw [MonoidHom.mem_ker, Units.ext_iff, MulChar.coe_toUnitHom, Units.val_one]
+      apply h
+      show redUnits p j κ ∈ Delta p (j - 1)
+      rw [show redUnits p j κ = 1 from hκ]; exact one_mem _
+    · rintro ⟨h1, h2⟩ a ha
+      obtain ⟨η, hη, hηa⟩ := hbij.surjOn ha
+      have hκ : η⁻¹ * a ∈ (ZMod.unitsMap (pow_dvd_pow p (Nat.sub_le j 1))).ker := by
+        rw [MonoidHom.mem_ker, map_mul, map_inv]
+        change (ZMod.unitsMap _ η)⁻¹ * redUnits p j a = 1
+        rw [hηa]; exact inv_mul_cancel _
+      have h3 := h2 hκ
+      rw [MonoidHom.mem_ker, Units.ext_iff, MulChar.coe_toUnitHom, Units.val_one] at h3
+      have : a = η * (η⁻¹ * a) := by group
+      rw [this, Units.val_mul, map_mul, h1 η hη, h3, one_mul]
+  rw [htrivH]
+  have : χ ∈ Xchars p j ↔ χ.IsPrimitive ∧ χ ∈ Tr (Delta p j) := by
+    simp [Xchars, mem_Tr]
+  rw [this, ← XAux.not_primitive_iff j (by omega) χ]
+  tauto
+
+lemma Tr_Hj_subset (hp : p ≠ 2) (j : ℕ) (hj : 2 ≤ j) : Tr (Hj p j) ⊆ Tr (Delta p j) := by
+  have hbij := delta_reduction_bijective p (j - 1) j (by omega) (Nat.sub_le j 1)
+  intro χ hχ
+  rw [mem_Tr] at hχ ⊢
+  exact fun η hη => hχ η (hbij.mapsTo hη)
+
+lemma Xchars_eq (hp : p ≠ 2) (j : ℕ) (hj : 2 ≤ j) :
+    Xchars p j = Tr (Delta p j) \ Tr (Hj p j) := by
+  ext χ; rw [mem_Xchars_iff hp j hj, Finset.mem_sdiff]
+
+lemma sum_Xchars (hp : p ≠ 2) (j : ℕ) (hj : 2 ≤ j) (u : (ZMod (p ^ j))ˣ) :
+    ∑ χ ∈ Xchars p j, χ (u : ZMod (p ^ j)) =
+      (if u ∈ Delta p j then ((p : ℂ) ^ (j - 1)) else 0) -
+        (if u ∈ Hj p j then ((p : ℂ) ^ (j - 2)) else 0) := by
+  rw [Xchars_eq hp j hj, Finset.sum_sdiff_eq_sub (Tr_Hj_subset hp j hj), sum_Tr, sum_Tr,
+    card_Tr, card_Tr, XAux.index_Delta j (by omega)]
+  have hH : (Hj p j).index = p ^ (j - 2) := by
+    rw [Hj, Subgroup.index_comap_of_surjective _ (f := redUnits p j) (ZMod.unitsMap_surjective _),
+      XAux.index_Delta (j - 1) (by omega), show j - 1 - 1 = j - 2 by omega]
+  rw [hH]
+  push_cast; rfl
+
+variable {E : WeierstrassCurve ℚ} [E.IsElliptic] {M : ℕ} [NeZero M] {F : HeckeRing.GL2.Newform M 2}
+
+lemma S_mul_Delta (j : ℕ) (a η : (ZMod (p ^ j))ˣ) (hη : η ∈ Delta p j) :
+    S E F p j (η * a) = S E F p j a := by
+  unfold S
+  refine Finset.sum_nbij' (fun x => x * η) (fun x => x * η⁻¹) ?_ ?_ ?_ ?_ ?_
+  · intro x hx; simp only [Set.mem_toFinset, SetLike.mem_coe] at hx ⊢; exact mul_mem hx hη
+  · intro x hx; simp only [Set.mem_toFinset, SetLike.mem_coe] at hx ⊢
+    exact mul_mem hx (inv_mem hη)
+  · intro x _; simp
+  · intro x _; simp
+  · intro x _; simp only [mul_assoc]
+
+lemma card_fiber (j : ℕ) (hj : 2 ≤ j) (a : (ZMod (p ^ j))ˣ) :
+    (Finset.univ.filter (fun b => redUnits p j b = redUnits p j a)).card = p := by
+  trans Nat.card (redUnits p j).ker
+  swap; · exact XAux.card_ker_red j hj
+  rw [Nat.card_eq_fintype_card, ← Fintype.card_subtype]
+  refine Fintype.card_congr
+    { toFun := fun b => ⟨a⁻¹ * b, by rw [MonoidHom.mem_ker, map_mul, map_inv, b.2, inv_mul_cancel]⟩
+      invFun := fun κ => ⟨a * κ, by
+        have := κ.2; rw [MonoidHom.mem_ker] at this; rw [map_mul, this, mul_one]⟩
+      left_inv := fun b => by ext; simp
+      right_inv := fun κ => by ext; simp }
+
+lemma card_Delta_finset (j : ℕ) (hj : 1 ≤ j) :
+    ((Delta p j : Set (ZMod (p ^ j))ˣ).toFinset.card : ℂ) = (p : ℂ) - 1 := by
+  have h := card_Delta p j hj (delta_reduction_bijective p 1 j le_rfl hj)
+  rw [Set.toFinset_card, ← Nat.card_eq_fintype_card]
+  rw [show Nat.card (Delta p j : Set (ZMod (p ^ j))ˣ) = Nat.card (Delta p j) from rfl, h,
+    Nat.cast_sub hpf.out.one_le, Nat.cast_one]
+
+lemma sum_filter_Delta (j : ℕ) (hj : 1 ≤ j) (a : (ZMod (p ^ j))ˣ) :
+    ∑ b ∈ Finset.univ.filter (fun b => a * b⁻¹ ∈ Delta p j), (S E F p j b : ℂ) =
+      ((p : ℂ) - 1) * S E F p j a := by
+  rw [← card_Delta_finset j hj, ← nsmul_eq_mul, ← Finset.sum_const]
+  symm
+  refine Finset.sum_bij (fun η _ => η * a) ?_ ?_ ?_ ?_
+  · intro η hη
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+    have : a * (η * a)⁻¹ = η⁻¹ := by group
+    rw [this]; exact inv_mem (by simpa using hη)
+  · intro η _ η' _ h; exact mul_right_cancel h
+  · intro b hb
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hb
+    refine ⟨b * a⁻¹, by simpa using (show b * a⁻¹ = (a * b⁻¹)⁻¹ by group) ▸ inv_mem hb, by group⟩
+  · intro η hη
+    rw [S_mul_Delta j a η (by simpa using hη)]
+
+lemma sum_filter_Hj (hp : p ≠ 2) (j : ℕ) (hj : 2 ≤ j) (a : (ZMod (p ^ j))ˣ) :
+    ∑ b ∈ Finset.univ.filter (fun b => a * b⁻¹ ∈ Hj p j), (S E F p j b : ℂ) =
+      ((p : ℂ) - 1) * ∑ b ∈ Finset.univ.filter (fun b => redUnits p j b = redUnits p j a),
+        (S E F p j b : ℂ) := by
+  have hbij := delta_reduction_bijective p (j - 1) j (by omega) (Nat.sub_le j 1)
+  set Fa := Finset.univ.filter (fun b => redUnits p j b = redUnits p j a)
+  set Dl := (Delta p j : Set (ZMod (p ^ j))ˣ).toFinset
+  rw [← card_Delta_finset j (by omega), ← nsmul_eq_mul, ← Finset.sum_const, ← Finset.sum_product']
+  symm
+  refine Finset.sum_bij (fun x _ => x.1 * x.2) ?_ ?_ ?_ ?_
+  · rintro ⟨η, c⟩ hx
+    simp only [Finset.mem_product, Fa, Dl, Finset.mem_filter, Finset.mem_univ, true_and,
+      Set.mem_toFinset, SetLike.mem_coe] at hx ⊢
+    show redUnits p j (a * (η * c)⁻¹) ∈ Delta p (j - 1)
+    rw [map_mul, map_inv, map_mul, hx.2, mul_inv_rev, ← mul_assoc, mul_inv_cancel, one_mul]
+    exact inv_mem (hbij.mapsTo hx.1)
+  · rintro ⟨η, c⟩ hx ⟨η', c'⟩ hx' h
+    simp only [Finset.mem_product, Fa, Dl, Finset.mem_filter, Finset.mem_univ, true_and,
+      Set.mem_toFinset, SetLike.mem_coe] at hx hx'
+    have hred : redUnits p j η = redUnits p j η' := by
+      have := congrArg (redUnits p j) h
+      rw [map_mul, map_mul, hx.2, hx'.2] at this
+      exact mul_right_cancel this
+    have hη : η = η' := hbij.injOn hx.1 hx'.1 hred
+    subst hη
+    simp only at h
+    rw [mul_left_cancel h]
+  · intro b hb
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hb
+    have hb' : redUnits p j (b * a⁻¹) ∈ Delta p (j - 1) := by
+      have := inv_mem hb
+      rwa [show (a * b⁻¹)⁻¹ = b * a⁻¹ by group] at this
+    obtain ⟨η, hη, hηe⟩ := hbij.surjOn hb'
+    refine ⟨(η, η⁻¹ * b), ?_, by simp⟩
+    simp only [Finset.mem_product, Fa, Dl, Finset.mem_filter, Finset.mem_univ, true_and,
+      Set.mem_toFinset, SetLike.mem_coe]
+    refine ⟨hη, ?_⟩
+    rw [map_mul, map_inv]
+    change (redUnits p j η)⁻¹ * _ = _
+    rw [show redUnits p j η = redUnits p j (b * a⁻¹) from hηe, map_mul, map_inv]; group
+  · rintro ⟨η, c⟩ hx
+    simp only [Finset.mem_product, Dl, Set.mem_toFinset, SetLike.mem_coe] at hx
+    simp only
+    rw [S_mul_Delta j c η hx.1]
+
+
+
+theorem fourier_one (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M]
+    (F : HeckeRing.GL2.Newform M 2) (hF : E.IsNewformOf F) (p : ℕ) [Fact p.Prime]
+    (hp : p ≠ 2) (j : ℕ) (hj : 2 ≤ j) (a : (ZMod (p ^ j))ˣ) :
+    (Scirc E F p j a : ℂ) = 1 / ((p : ℂ) ^ (j - 1) * period E) *
+      ∑ χ ∈ Xchars p j, χ a * tau χ⁻¹ * twistedL F χ := by
+  have hpp := (Fact.out : p.Prime)
+  have hΩ : (period E : ℂ) ≠ 0 := by
+    exact_mod_cast (WeierstrassCurve.leastPositiveRealPeriod_neronLattice_pos E).ne'
+  have hp1 : (p : ℂ) - 1 ≠ 0 := by rw [sub_ne_zero]; exact_mod_cast hpp.one_lt.ne'
+  have hp0 : (p : ℂ) ≠ 0 := by exact_mod_cast hpp.ne_zero
+  have hinvX : ∀ χ ∈ Xchars p j, χ⁻¹ ∈ Xchars p j := by
+    intro χ hχ
+    have h : χ.IsPrimitive ∧ ∀ η ∈ Delta p j, χ (η : ZMod (p ^ j)) = 1 := by simpa [Xchars] using hχ
+    have : χ⁻¹.IsPrimitive ∧ ∀ η ∈ Delta p j, χ⁻¹ (η : ZMod (p ^ j)) = 1 :=
+      ⟨h.1.inv, fun η hη => by rw [MulChar.inv_apply_eq_inv', h.2 η hη, inv_one]⟩
+    simpa [Xchars] using this
+  have hb : ∀ χ ∈ Xchars p j, tau χ⁻¹ * twistedL F χ =
+      (period E : ℂ) / ((p : ℂ) - 1) * ∑ b : (ZMod (p ^ j))ˣ, (S E F p j b : ℂ) * χ⁻¹ b := by
+    intro χ hχ
+    have h := birch E F hF p hp j hj χ⁻¹ (hinvX χ hχ)
+    rw [inv_inv] at h
+    field_simp at h ⊢
+    linear_combination (-1 : ℂ) * h
+  have hunit : ∀ (χ : DirichletCharacter ℂ (p ^ j)) (b : (ZMod (p ^ j))ˣ),
+      χ a * χ⁻¹ b = χ (((a * b⁻¹ : (ZMod (p ^ j))ˣ)) : ZMod (p ^ j)) := by
+    intro χ b
+    have h1 : χ (b : ZMod (p ^ j)) * χ ((b⁻¹ : (ZMod (p ^ j))ˣ) : ZMod (p ^ j)) = 1 := by
+      rw [← map_mul, ← Units.val_mul, mul_inv_cancel, Units.val_one, map_one]
+    rw [MulChar.inv_apply_eq_inv', Units.val_mul, map_mul, eq_inv_of_mul_eq_one_right h1]
+  -- rewrite the right-hand side
+  have hRHS : ∑ χ ∈ Xchars p j, χ a * tau χ⁻¹ * twistedL F χ =
+      (period E : ℂ) / ((p : ℂ) - 1) * ∑ b : (ZMod (p ^ j))ˣ, (S E F p j b : ℂ) *
+        ((if a * b⁻¹ ∈ Delta p j then ((p : ℂ) ^ (j - 1)) else 0) -
+          (if a * b⁻¹ ∈ Hj p j then ((p : ℂ) ^ (j - 2)) else 0)) := by
+    simp_rw [mul_assoc, Finset.sum_congr rfl fun χ hχ => congrArg (χ a * ·) (hb χ hχ),
+      ← sum_Xchars hp j hj, Finset.mul_sum]
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun b _ => Finset.sum_congr rfl fun χ _ => ?_
+    rw [← hunit]; ring
+  have hsplit : ∑ b : (ZMod (p ^ j))ˣ, (S E F p j b : ℂ) *
+        ((if a * b⁻¹ ∈ Delta p j then ((p : ℂ) ^ (j - 1)) else 0) -
+          (if a * b⁻¹ ∈ Hj p j then ((p : ℂ) ^ (j - 2)) else 0)) =
+      (p : ℂ) ^ (j - 1) * ∑ b ∈ Finset.univ.filter (fun b => a * b⁻¹ ∈ Delta p j),
+          (S E F p j b : ℂ) -
+        (p : ℂ) ^ (j - 2) * ∑ b ∈ Finset.univ.filter (fun b => a * b⁻¹ ∈ Hj p j),
+          (S E F p j b : ℂ) := by
+    simp_rw [mul_sub, Finset.sum_sub_distrib, mul_ite, mul_zero, Finset.sum_ite,
+      Finset.sum_const_zero, add_zero, ← Finset.sum_mul]
+    ring
+  rw [hRHS, hsplit, sum_filter_Delta j (by omega), sum_filter_Hj hp j hj]
+  unfold Scirc
+  push_cast
+  rw [card_fiber j hj a]
+  have hpj : (p : ℂ) ^ (j - 1) = p * p ^ (j - 2) := by
+    rw [← pow_succ']; congr 1; omega
+  rw [hpj]
+  have hpj2 : (p : ℂ) ^ (j - 2) ≠ 0 := pow_ne_zero _ hp0
+  field_simp
+
+lemma sum_units_eq {q : ℕ} [NeZero q] (χ : DirichletCharacter ℂ q) (g : ZMod q → ℂ) :
+    ∑ b : (ZMod q)ˣ, g b * χ b = ∑ a : ZMod q, g a * χ a := by
+  symm
+  rw [← Finset.sum_filter_of_ne (p := IsUnit) (fun a _ h => by
+    by_contra hu; exact h (by rw [χ.map_nonunit hu, mul_zero]))]
+  refine Finset.sum_bij' (fun a ha => IsUnit.unit (Finset.mem_filter.mp ha).2)
+    (fun u _ => (u : ZMod q)) (fun a _ => Finset.mem_univ _) (fun u _ => by simp)
+    (fun a ha => by simp) (fun u _ => by simp) (fun a ha => by simp)
+
+lemma orth {q : ℕ} [NeZero q] (χ χ' : DirichletCharacter ℂ q) :
+    ∑ u : (ZMod q)ˣ, χ u * χ'⁻¹ u =
+      if χ = χ' then (Fintype.card (ZMod q)ˣ : ℂ) else 0 := by
+  have h : ∀ u : (ZMod q)ˣ, χ u * χ'⁻¹ u = (χ * χ'⁻¹) u := fun u => rfl
+  simp_rw [h]
+  split_ifs with he
+  · subst he
+    simp [mul_inv_cancel]
+  · have hne : χ * χ'⁻¹ ≠ 1 := fun h1 => he (by
+      have := congrArg (· * χ') h1; simpa using this)
+    have := MulChar.sum_eq_zero_of_ne_one hne
+    have e := sum_units_eq (χ * χ'⁻¹) (fun _ => 1)
+    simp only [one_mul] at e
+    rw [e, this]
+
+theorem fourier_three (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M]
+    (F : HeckeRing.GL2.Newform M 2) (hF : E.IsNewformOf F) (p : ℕ) [Fact p.Prime]
+    (hp : p ≠ 2) (j : ℕ) (hj : 2 ≤ j) (n : ℤ) :
+    (∑ a : (ZMod (p ^ j))ˣ,
+        (Scirc E F p j a : ℂ) * ZMod.stdAddChar (-(a : ZMod (p ^ j)) * (n : ZMod (p ^ j)))) /
+          Fintype.card (ZMod (p ^ j))ˣ =
+        1 / (period E : ℂ) *
+          ((∑ χ ∈ Xchars p j, χ⁻¹ (n : ZMod (p ^ j)) * twistedL F χ) / (Xchars p j).card) := by
+  have hpp := (Fact.out : p.Prime)
+  obtain ⟨hcardX, hfacts⟩ := Xchars_facts p hp j hj
+  have hΩ : (period E : ℂ) ≠ 0 := by
+    exact_mod_cast (WeierstrassCurve.leastPositiveRealPeriod_neronLattice_pos E).ne'
+  have hp1 : (p : ℂ) - 1 ≠ 0 := by rw [sub_ne_zero]; exact_mod_cast hpp.one_lt.ne'
+  have hp0 : (p : ℂ) ≠ 0 := by exact_mod_cast hpp.ne_zero
+  have hG : (Fintype.card (ZMod (p ^ j))ˣ : ℂ) = (p : ℂ) ^ (j - 1) * ((p : ℂ) - 1) := by
+    rw [ZMod.card_units_eq_totient, Nat.totient_prime_pow hpp (by omega)]
+    push_cast [Nat.cast_sub hpp.one_le]; ring
+  have hgs : ∀ χ ∈ Xchars p j, ∑ a : (ZMod (p ^ j))ˣ, χ a *
+      ZMod.stdAddChar (-(a : ZMod (p ^ j)) * (n : ZMod (p ^ j))) =
+        χ⁻¹ (n : ZMod (p ^ j)) * tau χ := by
+    intro χ hχ
+    have hprim : χ.IsPrimitive := (by simpa [Xchars] using hχ : χ.IsPrimitive ∧ _).1
+    have heven : χ (-1) = 1 := (hfacts χ hχ).1
+    have := sum_units_eq χ (fun a => ZMod.stdAddChar (-a * (n : ZMod (p ^ j))))
+    simp_rw [mul_comm (χ _)] at this ⊢
+    rw [this]
+    have hg := gaussSum_mulShift_of_isPrimitive ZMod.stdAddChar hprim (-(n : ZMod (p ^ j)))
+    unfold gaussSum at hg
+    simp only [AddChar.mulShift_apply] at hg
+    have e : ∀ a : ZMod (p ^ j), ZMod.stdAddChar (-a * (n : ZMod (p ^ j))) * χ a =
+        χ a * ZMod.stdAddChar (-(n : ZMod (p ^ j)) * a) := fun a => by ring_nf
+    simp_rw [e, hg]
+    unfold tau
+    rw [show -(n : ZMod (p ^ j)) = -1 * n by ring, map_mul, MulChar.inv_apply_eq_inv' χ (-1),
+      heven, inv_one, one_mul]
+    rfl
+  set e : (ZMod (p ^ j))ˣ → ℂ := fun a => ZMod.stdAddChar (-(a : ZMod (p ^ j)) * (n : ZMod (p ^ j)))
+  set c : ℂ := 1 / ((p : ℂ) ^ (j - 1) * period E)
+  have hsum : ∑ a : (ZMod (p ^ j))ˣ, (Scirc E F p j a : ℂ) * e a =
+      c * ∑ χ ∈ Xchars p j, tau χ⁻¹ * twistedL F χ * (χ⁻¹ (n : ZMod (p ^ j)) * tau χ) := by
+    simp_rw [fourier_one E F hF p hp j hj]
+    rw [← Finset.sum_congr rfl fun χ hχ => congrArg (tau χ⁻¹ * twistedL F χ * ·) (hgs χ hχ)]
+    simp_rw [Finset.mul_sum, Finset.sum_mul]
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun χ _ => Finset.sum_congr rfl fun a _ => ?_
+    ring
+  rw [hsum, hG, hcardX]
+  have htau : ∀ χ ∈ Xchars p j, tau χ⁻¹ * twistedL F χ * (χ⁻¹ (n : ZMod (p ^ j)) * tau χ) =
+      (p : ℂ) ^ j * (χ⁻¹ (n : ZMod (p ^ j)) * twistedL F χ) := by
+    intro χ hχ
+    have := (hfacts χ hχ).2.2
+    linear_combination (χ⁻¹ (n : ZMod (p ^ j)) * twistedL F χ) * this
+  rw [Finset.sum_congr rfl htau, ← Finset.mul_sum]
+  have hpj : (p : ℂ) ^ j = p * (p ^ (j - 2) * p) := by
+    rw [← pow_succ, ← pow_succ']; congr 1; omega
+  have hpj1 : (p : ℂ) ^ (j - 1) = p ^ (j - 2) * p := by
+    rw [← pow_succ]; congr 1; omega
+  rw [hpj, hpj1]
+  push_cast [Nat.cast_sub hpp.one_le]
+  have hpj2 : (p : ℂ) ^ (j - 2) ≠ 0 := pow_ne_zero _ hp0
+  simp only [c]
+  rw [hpj1]
+  field_simp
+
+open ComplexConjugate in
+theorem fourier_two (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M]
+    (F : HeckeRing.GL2.Newform M 2) (hF : E.IsNewformOf F) (p : ℕ) [Fact p.Prime]
+    (hp : p ≠ 2) (j : ℕ) (hj : 2 ≤ j) :
+    avgG p j (fun a => Scirc E F p j a ^ 2) = (p - 1) / period E ^ 2 * secondMoment F p j := by
+  have hpp := (Fact.out : p.Prime)
+  obtain ⟨hcardX, hfacts⟩ := Xchars_facts p hp j hj
+  have hΩr : (period E : ℝ) ≠ 0 := (WeierstrassCurve.leastPositiveRealPeriod_neronLattice_pos E).ne'
+  have hp0 : (p : ℂ) ≠ 0 := by exact_mod_cast hpp.ne_zero
+  set c : ℂ := 1 / ((p : ℂ) ^ (j - 1) * period E)
+  set w : DirichletCharacter ℂ (p ^ j) → ℂ := fun χ => tau χ⁻¹ * twistedL F χ
+  have hc : conj c = c := by
+    simp only [c, map_div₀, map_one, map_mul, map_pow, Complex.conj_natCast, Complex.conj_ofReal]
+  have hS : ∀ a : (ZMod (p ^ j))ˣ, ((Scirc E F p j a ^ 2 : ℝ) : ℂ) =
+      c * c * ∑ χ ∈ Xchars p j, ∑ χ' ∈ Xchars p j, w χ' * conj (w χ) * (χ' a * χ⁻¹ a) := by
+    intro a
+    have h1 := fourier_one E F hF p hp j hj a
+    have h2 : (Scirc E F p j a : ℂ) = conj (Scirc E F p j a : ℂ) := (Complex.conj_ofReal _).symm
+    push_cast
+    rw [sq]
+    nth_rewrite 2 [h2]
+    rw [h1, map_mul, hc, map_sum]
+    simp_rw [Finset.mul_sum, Finset.sum_mul]
+    refine Finset.sum_congr rfl fun χ _ => Finset.sum_congr rfl fun χ' _ => ?_
+    rw [map_mul, map_mul, ← MulChar.star_apply' χ, ← starRingEnd_apply]
+    simp only [w, c, map_mul]; ring
+  have hw : ∀ χ ∈ Xchars p j, w χ * conj (w χ) = (p : ℂ) ^ j * (‖twistedL F χ‖ ^ 2 : ℝ) := by
+    intro χ hχ
+    have hprim : χ.IsPrimitive := (by simpa [Xchars] using hχ : χ.IsPrimitive ∧ _).1
+    simp only [w, map_mul]
+    rw [show tau χ⁻¹ * twistedL F χ * (conj (tau χ⁻¹) * conj (twistedL F χ)) =
+      (tau χ⁻¹ * conj (tau χ⁻¹)) * (twistedL F χ * conj (twistedL F χ)) by ring,
+      Complex.mul_conj, Complex.mul_conj, Complex.normSq_eq_norm_sq, Complex.normSq_eq_norm_sq]
+    unfold tau
+    rw [DirichletCharacter.norm_gaussSum_stdAddChar hprim.inv]
+    push_cast
+    rw [← Complex.ofReal_pow, Real.sq_sqrt (by positivity)]
+    push_cast; ring
+  apply Complex.ofReal_injective
+  unfold avgG secondMoment
+  push_cast
+  simp_rw [show ∀ a, ((Scirc E F p j a : ℂ)) ^ 2 = ((Scirc E F p j a ^ 2 : ℝ) : ℂ) by
+    intro a; push_cast; rfl]
+  simp_rw [hS, ← Finset.mul_sum]
+  have hinner : ∑ i : (ZMod (p ^ j))ˣ, ∑ χ ∈ Xchars p j, ∑ χ' ∈ Xchars p j,
+      w χ' * conj (w χ) * (χ' i * χ⁻¹ i) =
+      (Fintype.card (ZMod (p ^ j))ˣ : ℂ) * ∑ χ ∈ Xchars p j, w χ * conj (w χ) := by
+    rw [Finset.sum_comm]
+    rw [Finset.mul_sum]
+    refine Finset.sum_congr rfl fun χ hχ => ?_
+    rw [Finset.sum_comm]
+    simp_rw [← Finset.mul_sum, orth, mul_ite, mul_zero]
+    rw [Finset.sum_ite_eq' (Xchars p j) χ, if_pos hχ]
+    ring
+  rw [hinner, Finset.sum_congr rfl hw, ← Finset.mul_sum]
+  have hG : (Fintype.card (ZMod (p ^ j))ˣ : ℂ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
+  have hX : ((Xchars p j).card : ℂ) = (p : ℂ) ^ (j - 2) * ((p : ℂ) - 1) := by
+    rw [hcardX]; push_cast [Nat.cast_sub hpp.one_le]; ring
+  rw [hX]
+  have hpj : (p : ℂ) ^ j = p ^ (j - 2) * p * p := by
+    rw [← pow_succ, ← pow_succ]; congr 1; omega
+  have hpj1 : (p : ℂ) ^ (j - 1) = p ^ (j - 2) * p := by
+    rw [← pow_succ]; congr 1; omega
+  have hp1 : (p : ℂ) - 1 ≠ 0 := by rw [sub_ne_zero]; exact_mod_cast hpp.one_lt.ne'
+  have hΩ : (period E : ℂ) ≠ 0 := by exact_mod_cast hΩr
+  have hpj2 : (p : ℂ) ^ (j - 2) ≠ 0 := pow_ne_zero _ hp0
+  simp only [c]
+  rw [hpj, hpj1]
+  field_simp
+  push_cast; ring
+
+end FourierAux
+
 /-- §1, (fourier): the three Fourier identities for `S°`. -/
 theorem fourier (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M] (F : Newform M 2)
     (hF : E.IsNewformOf F) (p : ℕ) [Fact p.Prime] (hp : p ≠ 2) (j : ℕ) (hj : 2 ≤ j) :
@@ -1615,7 +2035,8 @@ theorem fourier (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M] (
           Fintype.card (ZMod (p ^ j))ˣ =
         1 / (period E : ℂ) *
           ((∑ χ ∈ Xchars p j, χ⁻¹ (n : ZMod (p ^ j)) * twistedL F χ) / (Xchars p j).card)) := by
-  sorry
+  exact ⟨FourierAux.fourier_one E F hF p hp j hj, FourierAux.fourier_two E F hF p hp j hj,
+    FourierAux.fourier_three E F hF p hp j hj⟩
 
 /-! ## §2. Small rational representatives -/
 
