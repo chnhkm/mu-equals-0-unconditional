@@ -400,6 +400,43 @@ theorem delta_reduction_bijective (p : ℕ) [Fact p.Prime] (i j : ℕ) (hi : 1 �
         simpa using (this.pow (j - 1)).symm
       rw [pow_eq_pow_iff_modEq.mpr hmod, pow_one]
 
+lemma not_mem_two_of_topGen (p : ℕ) [Fact p.Prime] (hp : p ≠ 2) (γ : ℤ_[p]ˣ)
+    (hγ : IsTopGenerator p γ) : γ ∈ TauCeti.unitsPrincipal p 1 ∧ γ ∉ TauCeti.unitsPrincipal p 2 := by
+  obtain ⟨h1, hcl⟩ := hγ
+  refine ⟨h1, fun h2 => ?_⟩
+  set U1 := TauCeti.unitsPrincipal p 1
+  set H := (TauCeti.unitsPrincipal p 2).subgroupOf U1
+  have hHc : IsClosed (H : Set U1) := by
+    have := (TauCeti.isClosed_unitsPrincipal p 2).preimage (continuous_subtypeVal (p := fun x : ℤ_[p]ˣ => x ∈ U1))
+    simpa [H, Subgroup.coe_subgroupOf] using this
+  have hle : Subgroup.closure ({⟨γ, h1⟩} : Set U1) ≤ H := by
+    rw [Subgroup.closure_le, Set.singleton_subset_iff]
+    simpa [H, Subgroup.mem_subgroupOf] using h2
+  have htop : (⊤ : Subgroup U1) ≤ H := hcl ▸ Subgroup.topologicalClosure_minimal _ hle hHc
+  have hU : U1 ≤ TauCeti.unitsPrincipal p 2 := fun x hx => by
+    have := htop (Subgroup.mem_top ⟨x, hx⟩)
+    simpa [H, Subgroup.mem_subgroupOf] using this
+  have heq : TauCeti.unitsPrincipal p 1 = TauCeti.unitsPrincipal p 2 :=
+    le_antisymm hU (TauCeti.unitsPrincipal_antitone p (by norm_num))
+  have := TauCeti.unitsPrincipal_injective (p := p) hp heq
+  omega
+
+lemma card_Delta (p j : ℕ) [Fact p.Prime] (hj : 1 ≤ j)
+    (hbij : Set.BijOn (ZMod.unitsMap (pow_dvd_pow p hj)) (Delta p j) (Delta p 1)) :
+    Nat.card (Delta p j) = p - 1 := by
+  have h1 : Nat.card (Delta p j) = Nat.card (Delta p 1) := by
+    exact Nat.card_congr hbij.equiv
+  rw [h1]
+  have htop : Delta p 1 = ⊤ := by
+    ext η
+    simp only [mem_Delta, Subgroup.mem_top, iff_true]
+    have : Nat.card (ZMod (p ^ 1))ˣ = p - 1 := by
+      rw [Nat.card_eq_fintype_card, ZMod.card_units_eq_totient, pow_one,
+        Nat.totient_prime (Fact.out)]
+    rw [← this]; exact pow_card_eq_one'
+  rw [htop, Subgroup.card_top, Nat.card_eq_fintype_card, ZMod.card_units_eq_totient, pow_one,
+    Nat.totient_prime (Fact.out)]
+
 /-- §1: "The image of the chosen generator generates the cyclic group `G/Δ` of order
 `p^{j-1}`." -/
 theorem generator_generates_quotient (p : ℕ) [Fact p.Prime] (hp : p ≠ 2) (γ : ℤ_[p]ˣ)
@@ -407,7 +444,56 @@ theorem generator_generates_quotient (p : ℕ) [Fact p.Prime] (hp : p ≠ 2) (γ
     Nat.card ((ZMod (p ^ j))ˣ ⧸ Delta p j) = p ^ (j - 1) ∧
       Subgroup.zpowers (QuotientGroup.mk (s := Delta p j)
         (Units.map (PadicInt.toZModPow j).toMonoidHom γ)) = ⊤ := by
-  sorry
+  have hbij := delta_reduction_bijective p 1 j le_rfl (by omega)
+  have hpp := (Fact.out : p.Prime)
+  obtain ⟨h1, h2⟩ := not_mem_two_of_topGen p hp γ hγ
+  set g := Units.map (PadicInt.toZModPow j).toMonoidHom γ
+  have hgpow : ∀ n : ℕ, g ^ n = 1 ↔ γ ^ n ∈ TauCeti.unitsPrincipal p j := by
+    intro n
+    rw [TauCeti.mem_unitsPrincipal_iff_toZModPow, ← map_pow, Units.ext_iff]
+    simp
+  have hG : Nat.card (ZMod (p ^ j))ˣ = p ^ (j - 1) * (p - 1) := by
+    rw [Nat.card_eq_fintype_card, ZMod.card_units_eq_totient, Nat.totient_prime_pow hpp (by omega)]
+  have hD := card_Delta p j (by omega) hbij
+  have hpos : 0 < p - 1 := by have := hpp.two_le; omega
+  have hQ : Nat.card ((ZMod (p ^ j))ˣ ⧸ Delta p j) = p ^ (j - 1) := by
+    have := (Delta p j).card_mul_index
+    rw [hD, hG] at this
+    rw [← Subgroup.index_eq_card]
+    exact Nat.eq_of_mul_eq_mul_left hpos (this.trans (mul_comm _ _))
+  refine ⟨hQ, ?_⟩
+  set x : (ZMod (p ^ j))ˣ ⧸ Delta p j := QuotientGroup.mk g
+  have hx : orderOf x = p ^ (j - 2 + 1) := by
+    apply orderOf_eq_prime_pow
+    · intro hc
+      rw [← QuotientGroup.mk_pow, QuotientGroup.eq_one_iff, mem_Delta, ← pow_mul, hgpow] at hc
+      -- γ^(p^(j-2)) ∉ U_j, but γ^(p^(j-2)*(p-1)) ∈ U_j
+      have hn := TauCeti.pow_pow_notMem_unitsPrincipal (p := p) (f := 1) one_pos
+        (fun h => absurd h hp) h1 h2 (j - 2)
+      rw [show 1 + (j - 2) + 1 = j by omega] at hn
+      apply hn
+      have hm := TauCeti.pow_pow_mem_unitsPrincipal (p := p) (f := 1) one_pos h1 (j - 1)
+      rw [show 1 + (j - 1) = j by omega] at hm
+      -- gcd(p^(j-2)(p-1), p^(j-1)) = p^(j-2)
+      have hgcd : Nat.gcd (p ^ (j - 2) * (p - 1)) (p ^ (j - 1)) = p ^ (j - 2) := by
+        rw [show j - 1 = (j - 2) + 1 by omega, pow_succ, Nat.gcd_mul_left]
+        rw [Nat.Coprime.gcd_eq_one, mul_one]
+        have : Nat.Coprime (p - 1) (p - 1 + 1) := by simp
+        rwa [Nat.sub_add_cancel hpp.one_le] at this
+      set K := TauCeti.unitsPrincipal p j
+      have hq : ((QuotientGroup.mk γ : ℤ_[p]ˣ ⧸ K) ^ (p ^ (j - 2))) = 1 := by
+        have e := pow_gcd_eq_one.mpr ⟨(by rw [← QuotientGroup.mk_pow, QuotientGroup.eq_one_iff]; exact hc :
+          (QuotientGroup.mk γ : ℤ_[p]ˣ ⧸ K) ^ (p ^ (j - 2) * (p - 1)) = 1),
+          (by rw [← QuotientGroup.mk_pow, QuotientGroup.eq_one_iff]; exact hm)⟩
+        rwa [hgcd] at e
+      rwa [← QuotientGroup.mk_pow, QuotientGroup.eq_one_iff] at hq
+    · rw [← QuotientGroup.mk_pow, QuotientGroup.eq_one_iff, mem_Delta, ← pow_mul, hgpow]
+      have hm := TauCeti.pow_pow_mem_unitsPrincipal (p := p) (f := 1) one_pos h1 (j - 1)
+      rw [show 1 + (j - 1) = j by omega, show j - 2 + 1 = j - 1 by omega] at *
+      rw [pow_mul]; exact (TauCeti.unitsPrincipal p j).pow_mem hm _
+  have : Finite ((ZMod (p ^ j))ˣ ⧸ Delta p j) := inferInstance
+  apply Subgroup.eq_top_of_card_eq
+  rw [Nat.card_zpowers, hx, hQ, show j - 2 + 1 = j - 1 by omega]
 
 /-- §1: "They are even and have order `p^{j-1}`", and `|𝒳| = p^{j-2}(p-1)`,
 `τ(χ)τ(χ̄) = q`. -/
