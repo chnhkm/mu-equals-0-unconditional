@@ -114,9 +114,10 @@ Points requiring expert verification before Phase 2 (I have **not** established 
 4. The (individual) bound: uniform boundedness of smooth dyadic blocks `Σ (a_n/n)W(n/U)e(nt)` via `sup y|f(t+iy)| < ∞`, after removing multiples of `p`. This is plausible and classical in form.
 5. Lemma 4, plane case: "No column vanishes; three proportional columns would give a solution supported on one coordinate of size `≤ 2Z² < q`". This requires the solutions in (sol) to have all `n_i ≥ 1`. It does.
 
-## 6. Phase 2 plan for Lemma 4 (`lemma4_up4`)
+## 6. Lemma 4 (`lemma4_up4`): the formal proof
 
-The formal proof follows the manuscript. It rests on the targets `individual`, `lemma3_span` and
+Status: proved in `Solution.lean` (namespaces `Up4A`–`Up4D`), resting exactly on `individual`,
+`lemma3_span` and `line_bound`. The formal proof follows the manuscript. It rests on the targets `individual`, `lemma3_span` and
 `line_bound`, besides proved ones (`lattice_count`, `tame_rank_le_two`, `height_packing`,
 `delta_reduction_bijective`). Two deviations from the written proof, neither changing a statement:
 

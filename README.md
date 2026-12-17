@@ -49,10 +49,14 @@ Proved, each axiom-clean (`#print axioms`: `propext`, `Classical.choice`, `Quot.
 
 Proved from other targets (the proof is complete, but it uses targets that are still `sorry`):
 * `main_theorem`, by the descent of the final section of the manuscript. It rests exactly on
-  `exists_denominator`, `exists_ordinaryInterpolant`, `exists_signedInterpolant`,
-  `lemma1_admissible`, `lemma1_amplify`, `lemma4_up4` and `mix`. Because its proof uses
-  the lemmas of §3–§5, `main_theorem` is placed at the end of `Solution.lean`.
+  `exists_denominator`, `exists_ordinaryInterpolant`, `exists_signedInterpolant`, `individual`,
+  `lemma1_admissible`, `lemma1_amplify`, `lemma3_span`, `line_bound` and `mix`. Because its proof
+  uses the lemmas of §3–§5, `main_theorem` is placed at the end of `Solution.lean`.
 * `lemma2_lower` (Lemma 2), from `mix`, `spacing` and `fourier`. It rests exactly on `mix`.
+* `lemma4_up4` (Lemma 4), from `individual`, `lemma3_span`, `line_bound` and the proved
+  `lattice_count`, `tame_rank_le_two`, `height_packing`. It rests exactly on `individual`,
+  `lemma3_span` and `line_bound`. The proof follows the manuscript; the differences are listed in
+  `Blueprint.md` §6.
 
 `scripts/SorryDeps.lean` prints, for every target, the unproved targets it rests on
 (`lake env lean scripts/SorryDeps.lean`).
