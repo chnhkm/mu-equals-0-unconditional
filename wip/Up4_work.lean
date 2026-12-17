@@ -1886,4 +1886,219 @@ lemma box_count (Clc : ℝ) (hLC : ∀ Λ : AddSubgroup (ℤ × ℤ), Λ.FiniteI
   rw [Set.ncard_coe_finset, ← hcard] at this
   exact_mod_cast this
 
+lemma prod_fin4_part {γ : Type*} [CommMonoid γ] (g : Fin 4 → γ) (i l m r : Fin 4) (h1 : i ≠ l)
+    (h2 : i ≠ m) (h3 : i ≠ r) (h4 : l ≠ m) (h5 : l ≠ r) (h6 : m ≠ r) :
+    ∏ k, g k = (g i * g l) * (g m * g r) := by
+  have huniv : (Finset.univ : Finset (Fin 4)) = {i, l, m, r} := by
+    ext k; simp only [Finset.mem_univ, Finset.mem_insert, Finset.mem_singleton, true_iff]
+    exact fin4_cover i l m r k h1 h2 h3 h4 h5 h6
+  rw [huniv, Finset.prod_insert (by simp [h1, h2, h3]), Finset.prod_insert (by simp [h4, h5]),
+    Finset.prod_pair h6]
+  simp only [mul_assoc]
+
+lemma proj_injOn {β : ℝ} {η : Fin 4 → (ZMod (p ^ j))ˣ} {r1 r2 : Fin 4 → ℤ}
+    (h : PB p j β η r1 r2) (i l : Fin 4) (hD : Dm r1 r2 i l ≠ 0) :
+    Set.InjOn (fun x : Fin 4 → ℕ => (x i, x l)) (Sol p j β η : Set (Fin 4 → ℕ)) := by
+  intro x hx y hy hxy
+  rw [Finset.mem_coe] at hx hy
+  obtain ⟨a, b, hab⟩ := h.2.2 x hx
+  obtain ⟨c, d, hcd⟩ := h.2.2 y hy
+  simp only [Prod.mk.injEq] at hxy
+  obtain ⟨e1, e2⟩ := hxy
+  have f1 := congrFun hab i; have f2 := congrFun hab l
+  have g1 := congrFun hcd i; have g2 := congrFun hcd l
+  simp only [toZ, Pi.add_apply, Pi.smul_apply, smul_eq_mul] at f1 f2 g1 g2
+  have e1' : (x i : ℤ) = y i := by exact_mod_cast e1
+  have e2' : (x l : ℤ) = y l := by exact_mod_cast e2
+  have hac : (a - c) * Dm r1 r2 i l = 0 := by
+    unfold Dm; linear_combination r2 l * (f1.symm.trans (e1'.trans g1)) -
+      r2 i * (f2.symm.trans (e2'.trans g2))
+  have hbd : (b - d) * Dm r1 r2 i l = 0 := by
+    unfold Dm; linear_combination r1 i * (f2.symm.trans (e2'.trans g2)) -
+      r1 l * (f1.symm.trans (e1'.trans g1))
+  have ha : a = c := by have := (mul_eq_zero.mp hac).resolve_right hD; omega
+  have hb : b = d := by have := (mul_eq_zero.mp hbd).resolve_right hD; omega
+  funext k
+  have u := congrFun hab k
+  have v := congrFun hcd k
+  simp only [toZ, Pi.add_apply, Pi.smul_apply, smul_eq_mul] at u v
+  have : (x k : ℤ) = y k := by rw [u, v, ha, hb]
+  exact_mod_cast this
+
+/-- the sum of `|λ(n_i)|⁴ |λ(n_l)|⁴` over the box solutions, by injectivity of `(n_i, n_l)` -/
+lemma sum_pair_fourth {M : ℕ} [NeZero M] (F : Newform M 2) {β : ℝ}
+    {η : Fin 4 → (ZMod (p ^ j))ˣ} {r1 r2 : Fin 4 → ℤ} (h : PB p j β η r1 r2) (i l : Fin 4)
+    (hD : Dm r1 r2 i l ≠ 0) (κ : Fin 4 → ℕ) :
+    ∑ n ∈ SolB p j β η κ, (‖lam F (n i)‖ ^ 2 * ‖lam F (n l)‖ ^ 2) ^ 2 ≤
+      (∑ a ∈ Finset.Icc 1 ⌊(2 : ℝ) * 2 ^ (κ i)⌋₊, ‖lam F a‖ ^ 4) *
+        (∑ b ∈ Finset.Icc 1 ⌊(2 : ℝ) * 2 ^ (κ l)⌋₊, ‖lam F b‖ ^ 4) := by
+  have hinj : Set.InjOn (fun x : Fin 4 → ℕ => (x i, x l)) (SolB p j β η κ : Set (Fin 4 → ℕ)) :=
+    (proj_injOn p j h i l hD).mono (fun x hx => (Finset.mem_filter.mp (Finset.mem_coe.mp hx)).1)
+  have hmem : ∀ x ∈ SolB p j β η κ, (x i, x l) ∈
+      Finset.Icc 1 ⌊(2 : ℝ) * 2 ^ (κ i)⌋₊ ×ˢ Finset.Icc 1 ⌊(2 : ℝ) * 2 ^ (κ l)⌋₊ := by
+    intro x hx
+    have hs := (Finset.mem_filter.mp hx).1
+    have bi := box_bounds p j hx i
+    have bl := box_bounds p j hx l
+    have si := (Sol_bound p j hs i).1
+    have sl := (Sol_bound p j hs l).1
+    refine Finset.mem_product.mpr ⟨Finset.mem_Icc.mpr ⟨si, Nat.le_floor ?_⟩,
+      Finset.mem_Icc.mpr ⟨sl, Nat.le_floor ?_⟩⟩
+    · have : (x i : ℝ) < (2 : ℝ) ^ (κ i + 1) := by exact_mod_cast bi.2
+      rw [pow_succ] at this; linarith
+    · have : (x l : ℝ) < (2 : ℝ) ^ (κ l + 1) := by exact_mod_cast bl.2
+      rw [pow_succ] at this; linarith
+  have hsub : (SolB p j β η κ).image (fun x : Fin 4 → ℕ => (x i, x l)) ⊆
+      Finset.Icc 1 ⌊(2 : ℝ) * 2 ^ (κ i)⌋₊ ×ˢ Finset.Icc 1 ⌊(2 : ℝ) * 2 ^ (κ l)⌋₊ := by
+    intro ab hab
+    obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hab
+    exact hmem x hx
+  calc ∑ n ∈ SolB p j β η κ, (‖lam F (n i)‖ ^ 2 * ‖lam F (n l)‖ ^ 2) ^ 2
+      = ∑ ab ∈ (SolB p j β η κ).image (fun x : Fin 4 → ℕ => (x i, x l)),
+          (‖lam F ab.1‖ ^ 2 * ‖lam F ab.2‖ ^ 2) ^ 2 :=
+        (Finset.sum_image (f := fun ab : ℕ × ℕ => (‖lam F ab.1‖ ^ 2 * ‖lam F ab.2‖ ^ 2) ^ 2)
+          (fun x hx y hy hxy => hinj hx hy hxy)).symm
+    _ ≤ ∑ ab ∈ Finset.Icc 1 ⌊(2 : ℝ) * 2 ^ (κ i)⌋₊ ×ˢ Finset.Icc 1 ⌊(2 : ℝ) * 2 ^ (κ l)⌋₊,
+          (‖lam F ab.1‖ ^ 2 * ‖lam F ab.2‖ ^ 2) ^ 2 :=
+        Finset.sum_le_sum_of_subset_of_nonneg hsub (fun _ _ _ => by positivity)
+    _ = _ := by
+        rw [Finset.sum_mul_sum, ← Finset.sum_product']
+        exact Finset.sum_congr rfl fun ab _ => by ring
+
+set_option maxHeartbeats 1000000 in
+/-- **(good plane, one box)** two Cauchy–Schwarz steps with the counts and the fourth moment:
+`W⁴ ≤ 16 C² C₁¹⁶ (1 + log 2Z)^{1020} / (|D_il| |D_mr|)` -/
+lemma good_box_bound {M : ℕ} [NeZero M] (F : Newform M 2) (w : ℝ → ℝ) (hw : IsCutoff w) (β : ℝ)
+    (C₁ Clc : ℝ) (hC₁ : 0 ≤ C₁) (hClc : 0 ≤ Clc)
+    (hlam : ∀ n : ℕ, 1 ≤ n → ‖lam F n‖ ≤ C₁ * (n.divisors.card : ℝ) ^ 2)
+    {η : Fin 4 → (ZMod (p ^ j))ˣ} {r1 r2 : Fin 4 → ℤ} (h : PB p j β η r1 r2)
+    (i l m r : Fin 4) (h1 : i ≠ l) (h2 : i ≠ m) (h3 : i ≠ r) (h4 : l ≠ m) (h5 : l ≠ r) (h6 : m ≠ r)
+    (hDil : Dm r1 r2 i l ≠ 0) (hDmr : Dm r1 r2 m r ≠ 0) (κ : Fin 4 → ℕ)
+    (cil : ((SolB p j β η κ).card : ℝ) ≤
+      Clc * ((2 : ℝ) ^ (κ i) * (2 : ℝ) ^ (κ l) / |((Dm r1 r2 i l : ℤ) : ℝ)|))
+    (cmr : ((SolB p j β η κ).card : ℝ) ≤
+      Clc * ((2 : ℝ) ^ (κ m) * (2 : ℝ) ^ (κ r) / |((Dm r1 r2 m r : ℤ) : ℝ)|)) :
+    (∑ n ∈ SolB p j β η κ, ∏ k, ‖cc F w p β (n k)‖) ^ 4 ≤
+      16 * Clc ^ 2 * C₁ ^ 16 * (1 + Real.log (2 * Zpar p β)) ^ 1020 /
+        (|((Dm r1 r2 i l : ℤ) : ℝ)| * |((Dm r1 r2 m r : ℤ) : ℝ)|) := by
+  set D1 := |((Dm r1 r2 i l : ℤ) : ℝ)|
+  set D2 := |((Dm r1 r2 m r : ℤ) : ℝ)|
+  have hD1 : 0 < D1 := abs_pos.mpr (by exact_mod_cast hDil)
+  have hD2 : 0 < D2 := abs_pos.mpr (by exact_mod_cast hDmr)
+  rcases (SolB p j β η κ).eq_empty_or_nonempty with he | ⟨n₀, hn₀⟩
+  · rw [he, Finset.sum_empty, zero_pow (by norm_num)]; positivity
+  set U : Fin 4 → ℝ := fun k => (2 : ℝ) ^ (κ k)
+  have hU0 : ∀ k, 0 < U k := fun k => by positivity
+  have hUZ : ∀ k, 2 * U k ≤ 2 * Zpar p β := by
+    intro k
+    have b := box_bounds p j hn₀ k
+    have s := (Sol_bound p j (Finset.mem_filter.mp hn₀).1 k).2
+    have : U k ≤ Zpar p β := by
+      calc U k = ((2 ^ (κ k) : ℕ) : ℝ) := by simp [U]
+        _ ≤ (n₀ k : ℝ) := by exact_mod_cast b.1
+        _ ≤ (⌊Zpar p β⌋₊ : ℝ) := by exact_mod_cast s
+        _ ≤ Zpar p β := Nat.floor_le (Real.exp_pos _).le
+    linarith
+  set L' := (1 + Real.log (2 * Zpar p β)) ^ 255 with hL'def
+  have hL'1 : 1 ≤ L' := by
+    have : 0 ≤ Real.log (2 * Zpar p β) := Real.log_nonneg (by
+      have := Real.one_le_exp (show 0 ≤ (p : ℝ) ^ β by positivity); unfold Zpar; linarith)
+    exact one_le_pow₀ (by linarith)
+  -- (e) the fourth moments
+  have hM : ∀ k, ∑ a ∈ Finset.Icc 1 ⌊(2 : ℝ) * 2 ^ (κ k)⌋₊, ‖lam F a‖ ^ 4 ≤
+      C₁ ^ 4 * (2 * U k) * L' := by
+    intro k
+    have h2U : (1 : ℝ) ≤ 2 * U k := by
+      have : (1 : ℝ) ≤ U k := one_le_pow₀ (by norm_num); linarith
+    have hlog0 : 0 ≤ 1 + Real.log (2 * U k) := by
+      have := Real.log_nonneg h2U; linarith only [this]
+    have hlogle : 1 + Real.log (2 * U k) ≤ 1 + Real.log (2 * Zpar p β) := by
+      have := Real.log_le_log (by linarith only [h2U]) (hUZ k); linarith only [this]
+    have hpow : (1 + Real.log (2 * U k)) ^ 255 ≤ L' := pow_le_pow_left₀ hlog0 hlogle 255
+    have := lam_fourth_sum F C₁ hC₁ hlam (2 * U k) h2U
+    calc _ ≤ C₁ ^ 4 * (2 * U k * (1 + Real.log (2 * U k)) ^ 255) := this
+      _ ≤ C₁ ^ 4 * (2 * U k * L') :=
+          mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hpow (by linarith only [h2U]))
+            (by positivity)
+      _ = C₁ ^ 4 * (2 * U k) * L' := by ring
+  -- the sums
+  set W := ∑ n ∈ SolB p j β η κ, ∏ k, ‖cc F w p β (n k)‖
+  set T := ∑ n ∈ SolB p j β η κ, ∏ k, ‖lam F (n k)‖
+  set N := ((SolB p j β η κ).card : ℝ)
+  set S := ∏ k, Real.sqrt (U k)
+  have hS2 : S ^ 2 = ∏ k, U k := by
+    rw [← Finset.prod_pow]; exact Finset.prod_congr rfl fun k _ => Real.sq_sqrt (hU0 k).le
+  have hS0 : 0 < S := Finset.prod_pos fun k _ => Real.sqrt_pos.mpr (hU0 k)
+  -- (a) `W S ≤ T`
+  have ha : W * S ≤ T := by
+    rw [Finset.sum_mul]
+    refine Finset.sum_le_sum fun n hn => ?_
+    rw [← Finset.prod_mul_distrib]
+    refine Finset.prod_le_prod₀ (fun k _ => by positivity) fun k _ => ?_
+    have hnk := box_bounds p j hn k
+    have hUn : U k ≤ n k := by simp only [U]; exact_mod_cast hnk.1
+    have hn1 : (0 : ℝ) < n k := lt_of_lt_of_le (hU0 k) hUn
+    have hc := norm_cc_le F w p β hw (n k)
+    calc ‖cc F w p β (n k)‖ * Real.sqrt (U k) ≤ ‖lam F (n k)‖ / Real.sqrt (n k) * Real.sqrt (n k) :=
+          mul_le_mul hc (Real.sqrt_le_sqrt hUn) (Real.sqrt_nonneg _) (by positivity)
+      _ = ‖lam F (n k)‖ := div_mul_cancel₀ _ (Real.sqrt_pos.mpr hn1).ne'
+  clear_value L'
+  -- (b) `T² ≤ N Q₂`
+  set Q2 := ∑ n ∈ SolB p j β η κ, ∏ k, ‖lam F (n k)‖ ^ 2
+  have hb : T ^ 2 ≤ N * Q2 := by
+    have := sq_sum_le_card_mul_sum_sq (s := SolB p j β η κ) (f := fun n => ∏ k, ‖lam F (n k)‖)
+    simp only [← Finset.prod_pow] at this
+    exact this
+  -- (c) `Q₂² ≤ (Σ A²)(Σ B²)`
+  set A : (Fin 4 → ℕ) → ℝ := fun n => ‖lam F (n i)‖ ^ 2 * ‖lam F (n l)‖ ^ 2
+  set B' : (Fin 4 → ℕ) → ℝ := fun n => ‖lam F (n m)‖ ^ 2 * ‖lam F (n r)‖ ^ 2
+  have hQ : Q2 = ∑ n ∈ SolB p j β η κ, A n * B' n :=
+    Finset.sum_congr rfl fun n _ => prod_fin4_part (fun k => ‖lam F (n k)‖ ^ 2) i l m r h1 h2 h3 h4 h5 h6
+  have hc : Q2 ^ 2 ≤ (∑ n ∈ SolB p j β η κ, A n ^ 2) * (∑ n ∈ SolB p j β η κ, B' n ^ 2) := by
+    rw [hQ]; exact Finset.sum_mul_sq_le_sq_mul_sq _ _ _
+  -- (d) the two projected sums
+  have hdA := sum_pair_fourth p j F h i l hDil κ
+  have hdB := sum_pair_fourth p j F h m r hDmr κ
+  have hA : (∑ n ∈ SolB p j β η κ, A n ^ 2) ≤ (C₁ ^ 4 * (2 * U i) * L') * (C₁ ^ 4 * (2 * U l) * L') :=
+    hdA.trans (mul_le_mul (hM i) (hM l) (Finset.sum_nonneg fun _ _ => by positivity) (by positivity))
+  have hB : (∑ n ∈ SolB p j β η κ, B' n ^ 2) ≤ (C₁ ^ 4 * (2 * U m) * L') * (C₁ ^ 4 * (2 * U r) * L') :=
+    hdB.trans (mul_le_mul (hM m) (hM r) (Finset.sum_nonneg fun _ _ => by positivity) (by positivity))
+  -- (f) the count squared
+  have hP : ∏ k, U k = (U i * U l) * (U m * U r) := prod_fin4_part U i l m r h1 h2 h3 h4 h5 h6
+  have hN0 : 0 ≤ N := by positivity
+  have hf : N ^ 2 ≤ Clc ^ 2 * (∏ k, U k) / (D1 * D2) := by
+    rw [hP, sq]
+    calc N * N ≤ (Clc * (U i * U l / D1)) * (Clc * (U m * U r / D2)) :=
+          mul_le_mul cil cmr hN0 (le_trans hN0 cil)
+      _ = _ := by field_simp
+  -- combine
+  have hT0 : 0 ≤ T := Finset.sum_nonneg fun _ _ => by positivity
+  have hQ0 : 0 ≤ Q2 := Finset.sum_nonneg fun _ _ => by positivity
+  have hW0 : 0 ≤ W := Finset.sum_nonneg fun _ _ => by positivity
+  have hstep : (W * S) ^ 4 ≤ N ^ 2 * Q2 ^ 2 := by
+    calc (W * S) ^ 4 ≤ T ^ 4 := pow_le_pow_left₀ (by positivity) ha 4
+      _ = (T ^ 2) ^ 2 := by ring
+      _ ≤ (N * Q2) ^ 2 := pow_le_pow_left₀ (by positivity) hb 2
+      _ = N ^ 2 * Q2 ^ 2 := by ring
+  have hQQ : Q2 ^ 2 ≤ C₁ ^ 16 * 16 * (∏ k, U k) * L' ^ 4 := by
+    refine hc.trans ((mul_le_mul hA hB (Finset.sum_nonneg fun _ _ => by positivity)
+      (by positivity)).trans (le_of_eq ?_))
+    rw [hP]; ring
+  have hfinal : (W * S) ^ 4 ≤ Clc ^ 2 * (∏ k, U k) / (D1 * D2) * (C₁ ^ 16 * 16 * (∏ k, U k) * L' ^ 4) :=
+    hstep.trans (mul_le_mul hf hQQ (by positivity) (by positivity))
+  have hPpos : 0 < ∏ k, U k := Finset.prod_pos fun k _ => hU0 k
+  have hWS : (W * S) ^ 4 = W ^ 4 * (∏ k, U k) ^ 2 := by rw [mul_pow, ← hS2]; ring
+  rw [hWS] at hfinal
+  have hL4 : L' ^ 4 = (1 + Real.log (2 * Zpar p β)) ^ 1020 := by rw [hL'def, ← pow_mul]
+  rw [hL4] at hfinal
+  rw [le_div_iff₀ (by positivity)]
+  have e : Clc ^ 2 * (∏ k, U k) / (D1 * D2) *
+      (C₁ ^ 16 * 16 * (∏ k, U k) * (1 + Real.log (2 * Zpar p β)) ^ 1020) =
+      (16 * Clc ^ 2 * C₁ ^ 16 * (1 + Real.log (2 * Zpar p β)) ^ 1020) / (D1 * D2) * (∏ k, U k) ^ 2 := by
+    field_simp
+  rw [e] at hfinal
+  have := le_of_mul_le_mul_right hfinal (by positivity)
+  rw [le_div_iff₀ (by positivity)] at this
+  exact this
+
 end MuZero.Up4C
