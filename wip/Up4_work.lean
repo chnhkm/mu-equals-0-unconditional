@@ -2101,4 +2101,147 @@ lemma good_box_bound {M : ℕ} [NeZero M] (F : Newform M 2) (w : ℝ → ℝ) (h
   rw [le_div_iff₀ (by positivity)] at this
   exact this
 
+/-- the tuple has two non-proportional solutions -/
+def PL (β : ℝ) (η : Fin 4 → (ZMod (p ^ j))ˣ) : Prop :=
+  ∃ n ∈ Sol p j β η, ∃ m ∈ Sol p j β η, ∃ i0 l0 : Fin 4, (n i0 : ℤ) * m l0 - n l0 * m i0 ≠ 0
+
+/-- the bad planes -/
+def Bad (B β : ℝ) (η : Fin 4 → (ZMod (p ^ j))ˣ) : Prop :=
+  PL p j β η ∧ ∃ r1 r2 : Fin 4 → ℤ, PB p j β η r1 r2 ∧ ¬ GoodPart p B r1 r2
+
+/-- **(one box)** without three independent solutions and outside the bad planes, every box costs
+at most the line bound plus the good-plane bound -/
+lemma box_bound {M : ℕ} [NeZero M] (F : Newform M 2) (w : ℝ → ℝ) (hw : IsCutoff w) (β : ℝ)
+    (hβ : 0 < β) (B C₁ Clc Ccc : ℝ) (hC₁ : 0 ≤ C₁) (hClc : 0 ≤ Clc) (hCcc : 0 ≤ Ccc)
+    (hlam : ∀ n : ℕ, 1 ≤ n → ‖lam F n‖ ≤ C₁ * (n.divisors.card : ℝ) ^ 2)
+    (hcc : ∀ n : ℕ, 1 ≤ n → ‖cc F w p β n‖ ≤ Ccc * (n : ℝ) ^ (-(3 / 8 : ℝ)))
+    (hLC : ∀ Λ : AddSubgroup (ℤ × ℤ), Λ.FiniteIndex → ∀ y₁ y₂ U₁ U₂ : ℝ,
+      0 ≤ U₁ → 0 ≤ U₂ → ((∃ v ∈ Λ, ∃ w ∈ Λ, v.1 * w.2 - v.2 * w.1 ≠ 0 ∧ |(v.1 : ℝ)| ≤ 2 * U₁ ∧
+        |(v.2 : ℝ)| ≤ 2 * U₂ ∧ |(w.1 : ℝ)| ≤ 2 * U₁ ∧ |(w.2 : ℝ)| ≤ 2 * U₂) →
+          (rectCount Λ y₁ y₂ U₁ U₂ : ℝ) ≤ Clc * (U₁ * U₂ / Λ.index)))
+    (η : Fin 4 → (ZMod (p ^ j))ˣ) (hD3 : ¬ D3 p j β η) (hBad : ¬ Bad p j B β η)
+    (κ : Fin 4 → ℕ) :
+    ∑ n ∈ SolB p j β η κ, ∏ k, ‖cc F w p β (n k)‖ ≤
+      Ccc ^ 4 * zeta98 * (Ypar p β / 2) ^ (-(3 / 8 : ℝ)) +
+        (16 * Clc ^ 2 * C₁ ^ 16 * (1 + Real.log (2 * Zpar p β)) ^ 1020 / (p : ℝ) ^ B) ^ (1 / 4 : ℝ) := by
+  have hW0 : 0 ≤ ∑ n ∈ SolB p j β η κ, ∏ k, ‖cc F w p β (n k)‖ :=
+    Finset.sum_nonneg fun _ _ => by positivity
+  have hA0 : 0 ≤ Ccc ^ 4 * zeta98 * (Ypar p β / 2) ^ (-(3 / 8 : ℝ)) := by
+    have : 0 ≤ zeta98 := tsum_nonneg fun t => by positivity
+    have : 0 < Ypar p β / 2 := by have := Ypar_pos p β; linarith
+    positivity
+  have hG0 : 0 ≤ (16 * Clc ^ 2 * C₁ ^ 16 * (1 + Real.log (2 * Zpar p β)) ^ 1020 / (p : ℝ) ^ B) ^
+      (1 / 4 : ℝ) := by
+    apply Real.rpow_nonneg
+    have : 0 ≤ Real.log (2 * Zpar p β) := Real.log_nonneg (by
+      have := Real.one_le_exp (show 0 ≤ (p : ℝ) ^ β by positivity); unfold Zpar; linarith)
+    positivity
+  set S' := (Sol p j β η).filter (fun n => ∀ k, n k < 2 ^ (κ k + 1))
+  by_cases hline : ∀ n ∈ S', ∀ m ∈ S', ∀ a b : Fin 4, n a * m b = n b * m a
+  · -- the line case
+    have hsub : SolB p j β η κ ⊆ S' := fun n hn => Finset.mem_filter.mpr
+      ⟨(Finset.mem_filter.mp hn).1, fun k => (box_bounds p j hn k).2⟩
+    have hY : 0 < Ypar p β / 2 := by have := Ypar_pos p β; linarith
+    have hl := line_sum (SolB p j β η κ)
+      (fun n hn k => (Sol_bound p j (Finset.mem_filter.mp hn).1 k).1)
+      (fun n hn m hm => hline n (hsub hn) m (hsub hm))
+      (fun n => ∏ k, ‖cc F w p β (n k)‖) (Ccc ^ 4) (Ypar p β / 2) hY (by positivity)
+      (fun n hn => by
+        rw [show Ccc ^ 4 * ∏ k, ((n k : ℝ)) ^ (-(3 / 8 : ℝ)) =
+          ∏ k, (Ccc * ((n k : ℝ)) ^ (-(3 / 8 : ℝ))) by rw [Finset.prod_mul_distrib]; simp]
+        exact Finset.prod_le_prod₀ (fun k _ => norm_nonneg _) fun k _ =>
+          hcc (n k) (Sol_bound p j (Finset.mem_filter.mp hn).1 k).1)
+      (fun n hn h0 => by
+        rw [Fin.prod_univ_four, cc_eq_zero F w p β hβ hw (n 0) h0]; simp)
+    exact hl.trans (le_add_of_nonneg_right hG0)
+  · -- the plane case
+    push Not at hline
+    obtain ⟨n', hn', m', hm', i0, l0, hne⟩ := hline
+    have hn's := (Finset.mem_filter.mp hn').1
+    have hm's := (Finset.mem_filter.mp hm').1
+    have hdet0 : (n' i0 : ℤ) * m' l0 - n' l0 * m' i0 ≠ 0 := by
+      intro h0; apply hne; have : ((n' i0 * m' l0 : ℕ) : ℤ) = ((n' l0 * m' i0 : ℕ) : ℤ) := by
+        push_cast; linarith
+      exact_mod_cast this
+    obtain ⟨r1, r2, hPB⟩ := exists_PB p j β η hD3 hn's hm's i0 l0 hdet0
+    have hgood : GoodPart p B r1 r2 := by
+      by_contra hg
+      exact hBad ⟨⟨n', hn's, m', hm's, i0, l0, hdet0⟩, r1, r2, hPB, hg⟩
+    obtain ⟨i, l, m, r, h1, h2, h3, h4, h5, h6, hDil, hDmr, hbig⟩ := hgood
+    have hbn := fun k => (Finset.mem_filter.mp hn').2 k
+    have hbm := fun k => (Finset.mem_filter.mp hm').2 k
+    have cil := box_count p j Clc hLC hPB i l hDil κ hn's hm's hbn hbm hdet0
+    have cmr := box_count p j Clc hLC hPB m r hDmr κ hn's hm's hbn hbm hdet0
+    have hg := good_box_bound p j F w hw β C₁ Clc hC₁ hClc hlam hPB i l m r h1 h2 h3 h4 h5 h6
+      hDil hDmr κ cil cmr
+    -- `|D_il| > p^B`, `|D_mr| ≥ 1`
+    have hDmr1 : (1 : ℝ) ≤ |((Dm r1 r2 m r : ℤ) : ℝ)| := by
+      rw [← Int.cast_abs]; exact_mod_cast Int.one_le_abs hDmr
+    have hpB : 0 < (p : ℝ) ^ B := Real.rpow_pos_of_pos (by exact_mod_cast (Fact.out : p.Prime).pos) _
+    have hK0 : 0 ≤ 16 * Clc ^ 2 * C₁ ^ 16 * (1 + Real.log (2 * Zpar p β)) ^ 1020 := by
+      have : 0 ≤ Real.log (2 * Zpar p β) := Real.log_nonneg (by
+        have := Real.one_le_exp (show 0 ≤ (p : ℝ) ^ β by positivity); unfold Zpar; linarith)
+      positivity
+    have hg' : (∑ n ∈ SolB p j β η κ, ∏ k, ‖cc F w p β (n k)‖) ^ 4 ≤
+        16 * Clc ^ 2 * C₁ ^ 16 * (1 + Real.log (2 * Zpar p β)) ^ 1020 / (p : ℝ) ^ B := by
+      refine hg.trans (div_le_div_of_nonneg_left hK0 hpB ?_)
+      calc (p : ℝ) ^ B ≤ |((Dm r1 r2 i l : ℤ) : ℝ)| * 1 := by rw [mul_one]; exact hbig.le
+        _ ≤ _ := mul_le_mul_of_nonneg_left hDmr1 (abs_nonneg _)
+    have hroot : ∑ n ∈ SolB p j β η κ, ∏ k, ‖cc F w p β (n k)‖ ≤
+        (16 * Clc ^ 2 * C₁ ^ 16 * (1 + Real.log (2 * Zpar p β)) ^ 1020 / (p : ℝ) ^ B) ^
+          (1 / 4 : ℝ) := by
+      calc ∑ n ∈ SolB p j β η κ, ∏ k, ‖cc F w p β (n k)‖
+          = ((∑ n ∈ SolB p j β η κ, ∏ k, ‖cc F w p β (n k)‖) ^ 4) ^ (1 / 4 : ℝ) := by
+            rw [← Real.rpow_natCast, ← Real.rpow_mul hW0]; norm_num
+        _ ≤ _ := Real.rpow_le_rpow (by positivity) hg' (by norm_num)
+    exact hroot.trans (le_add_of_nonneg_left hA0)
+
+lemma tt_eq_Sol {M : ℕ} [NeZero M] (F : Newform M 2) (w : ℝ → ℝ) (β : ℝ)
+    (η : Fin 4 → (ZMod (p ^ j))ˣ) :
+    tt F w p j β η = ∑ n ∈ Sol p j β η, ∏ k, cc F w p β (n k) := by
+  rw [tt_eq, Sol, Finset.sum_filter]
+  refine Finset.sum_congr rfl fun n _ => ?_
+  split_ifs <;> simp
+
+/-- **(rest)** a tuple without three independent solutions and outside the bad planes:
+`|t(η)| ≤ (#boxes) · (line bound + good-plane bound)` -/
+lemma tuple_rest {M : ℕ} [NeZero M] (F : Newform M 2) (w : ℝ → ℝ) (hw : IsCutoff w) (β : ℝ)
+    (hβ : 0 < β) (B C₁ Clc Ccc : ℝ) (hC₁ : 0 ≤ C₁) (hClc : 0 ≤ Clc) (hCcc : 0 ≤ Ccc)
+    (hlam : ∀ n : ℕ, 1 ≤ n → ‖lam F n‖ ≤ C₁ * (n.divisors.card : ℝ) ^ 2)
+    (hcc : ∀ n : ℕ, 1 ≤ n → ‖cc F w p β n‖ ≤ Ccc * (n : ℝ) ^ (-(3 / 8 : ℝ)))
+    (hLC : ∀ Λ : AddSubgroup (ℤ × ℤ), Λ.FiniteIndex → ∀ y₁ y₂ U₁ U₂ : ℝ,
+      0 ≤ U₁ → 0 ≤ U₂ → ((∃ v ∈ Λ, ∃ w ∈ Λ, v.1 * w.2 - v.2 * w.1 ≠ 0 ∧ |(v.1 : ℝ)| ≤ 2 * U₁ ∧
+        |(v.2 : ℝ)| ≤ 2 * U₂ ∧ |(w.1 : ℝ)| ≤ 2 * U₁ ∧ |(w.2 : ℝ)| ≤ 2 * U₂) →
+          (rectCount Λ y₁ y₂ U₁ U₂ : ℝ) ≤ Clc * (U₁ * U₂ / Λ.index)))
+    (η : Fin 4 → (ZMod (p ^ j))ˣ) (hD3 : ¬ D3 p j β η) (hBad : ¬ Bad p j B β η) :
+    ‖tt F w p j β η‖ ≤ ((Nat.log 2 ⌊Zpar p β⌋₊ + 1 : ℕ) : ℝ) ^ 4 *
+      (Ccc ^ 4 * zeta98 * (Ypar p β / 2) ^ (-(3 / 8 : ℝ)) +
+        (16 * Clc ^ 2 * C₁ ^ 16 * (1 + Real.log (2 * Zpar p β)) ^ 1020 / (p : ℝ) ^ B) ^
+          (1 / 4 : ℝ)) := by
+  set E := Ccc ^ 4 * zeta98 * (Ypar p β / 2) ^ (-(3 / 8 : ℝ)) +
+    (16 * Clc ^ 2 * C₁ ^ 16 * (1 + Real.log (2 * Zpar p β)) ^ 1020 / (p : ℝ) ^ B) ^ (1 / 4 : ℝ)
+  set Lz := Nat.log 2 ⌊Zpar p β⌋₊
+  set Kset : Finset (Fin 4 → ℕ) := Fintype.piFinset (fun _ => Finset.range (Lz + 1))
+  rw [tt_eq_Sol]
+  refine (norm_sum_le _ _).trans ?_
+  simp_rw [norm_prod]
+  have hmaps : ∀ n ∈ Sol p j β η, (fun k => Nat.log 2 (n k)) ∈ Kset := by
+    intro n hn
+    refine Fintype.mem_piFinset.mpr fun k => Finset.mem_range.mpr (Nat.lt_succ_of_le ?_)
+    exact Nat.log_mono_right (Sol_bound p j hn k).2
+  rw [← Finset.sum_fiberwise_of_maps_to hmaps]
+  have hfib : ∀ κ ∈ Kset, ∑ n ∈ (Sol p j β η).filter (fun n => (fun k => Nat.log 2 (n k)) = κ),
+      ∏ k, ‖cc F w p β (n k)‖ ≤ E := by
+    intro κ _
+    have e : (Sol p j β η).filter (fun n => (fun k => Nat.log 2 (n k)) = κ) = SolB p j β η κ := by
+      unfold SolB
+      exact Finset.filter_congr fun n _ => funext_iff
+    rw [e]
+    exact box_bound p j F w hw β hβ B C₁ Clc Ccc hC₁ hClc hCcc hlam hcc hLC η hD3 hBad κ
+  calc ∑ κ ∈ Kset, ∑ n ∈ (Sol p j β η).filter (fun n => (fun k => Nat.log 2 (n k)) = κ),
+        ∏ k, ‖cc F w p β (n k)‖ ≤ ∑ _κ ∈ Kset, E := Finset.sum_le_sum hfib
+    _ = _ := by
+        rw [Finset.sum_const, nsmul_eq_mul, Fintype.card_piFinset]
+        simp [Kset]
+
 end MuZero.Up4C
