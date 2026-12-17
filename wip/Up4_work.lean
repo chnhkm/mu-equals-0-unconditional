@@ -1457,4 +1457,280 @@ lemma exists_PB (β : ℝ) (η : Fin 4 → (ZMod (p ^ j))ˣ) (hD3 : ¬ D3 p j β
   have := hinj _ hz (by rw [map_sub, map_add, map_zsmul, map_zsmul, hr1v, hr2w, hab, sub_self])
   exact sub_eq_zero.mp this
 
+/-- the `2 × 2` minors of the pair `(r₁, r₂)` -/
+def Dm (r1 r2 : Fin 4 → ℤ) (i l : Fin 4) : ℤ := r1 i * r2 l - r1 l * r2 i
+
+lemma Dm_swap (r1 r2 : Fin 4 → ℤ) (i l : Fin 4) : Dm r1 r2 l i = - Dm r1 r2 i l := by
+  unfold Dm; ring
+
+/-- **(P0)** `Σ_k η_k D_{kl} ≡ 0 (q)` -/
+lemma sum_Dm {β : ℝ} {η : Fin 4 → (ZMod (p ^ j))ˣ} {r1 r2 : Fin 4 → ℤ} (h : PB p j β η r1 r2)
+    (l : Fin 4) : ∑ k, (η k : ZMod (p ^ j)) * ((Dm r1 r2 k l : ℤ) : ZMod (p ^ j)) = 0 := by
+  obtain ⟨h1, h2, -⟩ := h
+  have : ∑ k, (η k : ZMod (p ^ j)) * ((Dm r1 r2 k l : ℤ) : ZMod (p ^ j)) =
+      (r2 l : ZMod (p ^ j)) * ∑ k, (η k : ZMod (p ^ j)) * (r1 k : ZMod (p ^ j)) -
+        (r1 l : ZMod (p ^ j)) * ∑ k, (η k : ZMod (p ^ j)) * (r2 k : ZMod (p ^ j)) := by
+    simp only [Dm, Finset.mul_sum, ← Finset.sum_sub_distrib]
+    refine Finset.sum_congr rfl fun k _ => ?_
+    push_cast; ring
+  rw [this, h1, h2]; ring
+
+/-- **(P2)** no column vanishes -/
+lemma col_ne_zero {β : ℝ} {η : Fin 4 → (ZMod (p ^ j))ˣ} {r1 r2 : Fin 4 → ℤ} (h : PB p j β η r1 r2)
+    {n : Fin 4 → ℕ} (hn : n ∈ Sol p j β η) (k : Fin 4) : r1 k ≠ 0 ∨ r2 k ≠ 0 := by
+  by_contra hc
+  push Not at hc
+  obtain ⟨a, b, hab⟩ := h.2.2 n hn
+  have := congrFun hab k
+  simp only [toZ, Pi.add_apply, Pi.smul_apply, smul_eq_mul, hc.1, hc.2, mul_zero, add_zero] at this
+  have := (Sol_bound p j hn k).1
+  omega
+
+lemma fin4_cover : ∀ a b c d k : Fin 4, a ≠ b → a ≠ c → a ≠ d → b ≠ c → b ≠ d → c ≠ d →
+    k = a ∨ k = b ∨ k = c ∨ k = d := by decide
+
+/-- **(P3)** no three columns are proportional (else a nonzero solution supported on one
+coordinate would be smaller than `q`) -/
+lemma not_three_prop {β : ℝ} {η : Fin 4 → (ZMod (p ^ j))ˣ} {r1 r2 : Fin 4 → ℤ}
+    (h : PB p j β η r1 r2) {n m : Fin 4 → ℕ} (hn : n ∈ Sol p j β η) (hm : m ∈ Sol p j β η)
+    {i0 l0 : Fin 4} (hdet : (n i0 : ℤ) * m l0 - n l0 * m i0 ≠ 0)
+    (hZ : Zpar p β ^ 2 < (p : ℝ) ^ j)
+    (a b c d : Fin 4) (hab : a ≠ b) (hac : a ≠ c) (had : a ≠ d) (hbc : b ≠ c) (hbd : b ≠ d)
+    (hcd : c ≠ d) (h1 : Dm r1 r2 a b = 0) (h2 : Dm r1 r2 a c = 0) : False := by
+  obtain ⟨a1, b1, e1⟩ := h.2.2 n hn
+  obtain ⟨a2, b2, e2⟩ := h.2.2 m hm
+  set x : Fin 4 → ℤ := (m a : ℤ) • toZ n - (n a : ℤ) • toZ m
+  set α := (m a : ℤ) * a1 - n a * a2
+  set β' := (m a : ℤ) * b1 - n a * b2
+  have hx : ∀ k, x k = α * r1 k + β' * r2 k := by
+    intro k
+    have f1 := congrFun e1 k
+    have f2 := congrFun e2 k
+    simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul] at f1 f2
+    simp only [x, Pi.sub_apply, Pi.smul_apply, smul_eq_mul, f1, f2, α, β']
+    ring
+  have hxa : x a = 0 := by simp [x, toZ]; ring
+  have hcol := col_ne_zero p j h hn a
+  -- proportional columns kill the coordinate
+  have hkill : ∀ e, Dm r1 r2 a e = 0 → x e = 0 := by
+    intro e he
+    unfold Dm at he
+    have u1 : x e * r1 a = 0 := by
+      rw [hx e]; have := hx a; rw [hxa] at this
+      linear_combination (r1 e) * this.symm + β' * he
+    have u2 : x e * r2 a = 0 := by
+      rw [hx e]; have := hx a; rw [hxa] at this
+      linear_combination (r2 e) * this.symm - α * he
+    rcases hcol with h' | h'
+    · exact (mul_eq_zero.mp u1).resolve_right h'
+    · exact (mul_eq_zero.mp u2).resolve_right h'
+  have hxb := hkill b h1
+  have hxc := hkill c h2
+  -- the congruence for `x`
+  have hcong : ∑ k, (η k : ZMod (p ^ j)) * ((x k : ℤ) : ZMod (p ^ j)) = 0 := by
+    have hn' := ((mem_Sol p j).mp hn).2
+    have hm' := ((mem_Sol p j).mp hm).2
+    have : ∑ k, (η k : ZMod (p ^ j)) * ((x k : ℤ) : ZMod (p ^ j)) =
+        (m a : ZMod (p ^ j)) * ∑ k, (η k : ZMod (p ^ j)) * (n k : ZMod (p ^ j)) -
+          (n a : ZMod (p ^ j)) * ∑ k, (η k : ZMod (p ^ j)) * (m k : ZMod (p ^ j)) := by
+      simp only [Finset.mul_sum, ← Finset.sum_sub_distrib]
+      refine Finset.sum_congr rfl fun k _ => ?_
+      simp only [x, toZ, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]; push_cast; ring
+    rw [this, hn', hm']; ring
+  have hcover := fin4_cover a b c d
+  have hsum : ∑ k, (η k : ZMod (p ^ j)) * ((x k : ℤ) : ZMod (p ^ j)) =
+      (η d : ZMod (p ^ j)) * ((x d : ℤ) : ZMod (p ^ j)) := by
+    rw [Finset.sum_eq_single d]
+    · intro k _ hk
+      rcases hcover k hab hac had hbc hbd hcd with rfl | rfl | rfl | rfl
+      · rw [hxa]; simp
+      · rw [hxb]; simp
+      · rw [hxc]; simp
+      · exact absurd rfl hk
+    · simp
+  rw [hsum] at hcong
+  have hxd0 : ((x d : ℤ) : ZMod (p ^ j)) = 0 := (η d).isUnit.mul_right_eq_zero.mp hcong
+  rw [ZMod.intCast_zmod_eq_zero_iff_dvd] at hxd0
+  -- `|x_d| ≤ Z² < q`
+  have hbnd : |((x d : ℤ) : ℝ)| < (p : ℝ) ^ j := by
+    have bn := Sol_bound p j hn
+    have bm := Sol_bound p j hm
+    have hZf : (⌊Zpar p β⌋₊ : ℝ) ≤ Zpar p β := Nat.floor_le (Real.exp_pos _).le
+    have e : ((x d : ℤ) : ℝ) = (m a : ℝ) * n d - n a * m d := by simp [x, toZ]
+    rw [e, abs_lt]
+    have t1 : (m a : ℝ) * n d ≤ Zpar p β ^ 2 := by
+      have := (bm a).2; have := (bn d).2
+      have h1' : (m a : ℝ) ≤ Zpar p β := le_trans (by exact_mod_cast (bm a).2) hZf
+      have h2' : (n d : ℝ) ≤ Zpar p β := le_trans (by exact_mod_cast (bn d).2) hZf
+      nlinarith [Nat.cast_nonneg (α := ℝ) (m a), Nat.cast_nonneg (α := ℝ) (n d)]
+    have t2 : (n a : ℝ) * m d ≤ Zpar p β ^ 2 := by
+      have h1' : (n a : ℝ) ≤ Zpar p β := le_trans (by exact_mod_cast (bn a).2) hZf
+      have h2' : (m d : ℝ) ≤ Zpar p β := le_trans (by exact_mod_cast (bm d).2) hZf
+      nlinarith [Nat.cast_nonneg (α := ℝ) (n a), Nat.cast_nonneg (α := ℝ) (m d)]
+    have t3 : (0 : ℝ) ≤ (m a : ℝ) * n d := by positivity
+    have t4 : (0 : ℝ) ≤ (n a : ℝ) * m d := by positivity
+    constructor <;> linarith
+  have hxd : x d = 0 := by
+    by_contra hne
+    have := Int.le_of_dvd (abs_pos.mpr hne) ((dvd_abs _ _).mpr hxd0)
+    have h3 : ((p ^ j : ℕ) : ℝ) ≤ |((x d : ℤ) : ℝ)| := by
+      rw [← Int.cast_abs]; exact_mod_cast this
+    push_cast at h3
+    linarith
+  -- so `x = 0`, i.e. `n, m` are proportional
+  have hx0 : ∀ k, (m a : ℤ) * n k = n a * m k := by
+    intro k
+    have : x k = 0 := by
+      rcases hcover k hab hac had hbc hbd hcd with rfl | rfl | rfl | rfl
+      · exact hxa
+      · exact hxb
+      · exact hxc
+      · exact hxd
+    simpa [x, toZ, sub_eq_zero] using this
+  apply hdet
+  have hna : (n a : ℤ) ≠ 0 := by have := (Sol_bound p j hn a).1; omega
+  have : (n a : ℤ) * ((n i0 : ℤ) * m l0 - n l0 * m i0) = 0 := by
+    have u := hx0 l0; have v := hx0 i0
+    linear_combination (n i0 : ℤ) * u.symm - (n l0 : ℤ) * v.symm
+  exact (mul_eq_zero.mp this).resolve_left hna
+
+/-- a partition of the positions into two pairs, both with nonzero minor, one of them `> p^B` -/
+def GoodPart (B : ℝ) (r1 r2 : Fin 4 → ℤ) : Prop :=
+  ∃ i l m r : Fin 4, i ≠ l ∧ i ≠ m ∧ i ≠ r ∧ l ≠ m ∧ l ≠ r ∧ m ≠ r ∧
+    Dm r1 r2 i l ≠ 0 ∧ Dm r1 r2 m r ≠ 0 ∧ (p : ℝ) ^ B < |((Dm r1 r2 i l : ℤ) : ℝ)|
+
+lemma exists_compl : ∀ a b : Fin 4, a ≠ b → ∃ c d : Fin 4,
+    a ≠ c ∧ a ≠ d ∧ b ≠ c ∧ b ≠ d ∧ c ≠ d ∧ c < d := by decide
+
+/-- **(bad plane)** with no close pair and no good partition, all six minors are nonzero -/
+lemma all_Dm_ne_zero (B : ℝ) {β : ℝ} {η : Fin 4 → (ZMod (p ^ j))ˣ} {r1 r2 : Fin 4 → ℤ}
+    (h : PB p j β η r1 r2) {n m : Fin 4 → ℕ} (hn : n ∈ Sol p j β η) (hm : m ∈ Sol p j β η)
+    {i0 l0 : Fin 4} (hdet : (n i0 : ℤ) * m l0 - n l0 * m i0 ≠ 0)
+    (hZ : Zpar p β ^ 2 < (p : ℝ) ^ j) (hB : (p : ℝ) ^ B < (p : ℝ) ^ (j - j / 2))
+    (hNC : NC p j B η) (hbad : ¬ GoodPart p B r1 r2) (a b : Fin 4) (hab : a ≠ b) :
+    Dm r1 r2 a b ≠ 0 := by
+  intro h0
+  obtain ⟨c, d, hac, had, hbc, hbd, hcd, hlt⟩ := exists_compl a b hab
+  have T := not_three_prop p j h hn hm hdet hZ
+  have hac' : Dm r1 r2 a c ≠ 0 := fun h1 => T a b c d hab hac had hbc hbd hcd h0 h1
+  have had' : Dm r1 r2 a d ≠ 0 := fun h1 => T a b d c hab had hac hbd hbc hcd.symm h0 h1
+  have h0' : Dm r1 r2 b a = 0 := by rw [Dm_swap, h0, neg_zero]
+  have hbc' : Dm r1 r2 b c ≠ 0 := fun h1 => T b a c d hab.symm hbc hbd hac had hcd h0' h1
+  have hbd' : Dm r1 r2 b d ≠ 0 := fun h1 => T b a d c hab.symm hbd hbc had hac hcd.symm h0' h1
+  -- the bad partitions bound the minors
+  have hsmall : ∀ i l m r : Fin 4, i ≠ l → i ≠ m → i ≠ r → l ≠ m → l ≠ r → m ≠ r →
+      Dm r1 r2 i l ≠ 0 → Dm r1 r2 m r ≠ 0 → |((Dm r1 r2 i l : ℤ) : ℝ)| ≤ (p : ℝ) ^ B := by
+    intro i l m r h1 h2 h3 h4 h5 h6 h7 h8
+    by_contra hc
+    exact hbad ⟨i, l, m, r, h1, h2, h3, h4, h5, h6, h7, h8, lt_of_not_ge hc⟩
+  have sca : |((Dm r1 r2 c a : ℤ) : ℝ)| ≤ (p : ℝ) ^ B := by
+    rw [Dm_swap, Int.cast_neg, abs_neg]
+    exact hsmall a c b d hac hab had hbc.symm hcd hbd hac' hbd'
+  have sda : |((Dm r1 r2 d a : ℤ) : ℝ)| ≤ (p : ℝ) ^ B := by
+    rw [Dm_swap, Int.cast_neg, abs_neg]
+    exact hsmall a d b c had hab hac hbd.symm hcd.symm hbc had' hbc'
+  -- the relation `η_c D_{ca} + η_d D_{da} ≡ 0`
+  have hrel := sum_Dm p j h a
+  have hcover := fun k => fin4_cover a b c d k hab hac had hbc hbd hcd
+  have hsum : ∑ k, (η k : ZMod (p ^ j)) * ((Dm r1 r2 k a : ℤ) : ZMod (p ^ j)) =
+      (η c : ZMod (p ^ j)) * ((Dm r1 r2 c a : ℤ) : ZMod (p ^ j)) +
+        (η d : ZMod (p ^ j)) * ((Dm r1 r2 d a : ℤ) : ZMod (p ^ j)) := by
+    rw [← Finset.sum_pair (f := fun k => (η k : ZMod (p ^ j)) * ((Dm r1 r2 k a : ℤ) : ZMod (p ^ j)))
+      hcd]
+    refine (Finset.sum_subset (Finset.subset_univ _) ?_).symm
+    intro k _ hk
+    simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hk
+    rcases hcover k with rfl | rfl | rfl | rfl
+    · simp [Dm]
+    · rw [h0']; simp
+    · exact absurd rfl hk.1
+    · exact absurd rfl hk.2
+  rw [hsum] at hrel
+  have hca0 : Dm r1 r2 c a ≠ 0 := by rw [Dm_swap]; exact neg_ne_zero.mpr hac'
+  have hda0 : Dm r1 r2 d a ≠ 0 := by rw [Dm_swap]; exact neg_ne_zero.mpr had'
+  have hrr := ratio_rep p j (η c) (η d) (Dm r1 r2 c a) (-Dm r1 r2 d a) hca0 (neg_ne_zero.mpr hda0)
+    _ sca (by rw [Int.cast_neg, abs_neg]; exact sda) hB
+    (by push_cast; linear_combination hrel)
+  have hcl : Cl p j B (η c) (η d) := Or.inr hrr
+  exact hNC (c, d) (by simp [PR, hlt]) hcl
+
+/-- with no good partition and all minors nonzero, all minors are `≤ p^B` -/
+lemma all_Dm_small (B : ℝ) {r1 r2 : Fin 4 → ℤ} (hbad : ¬ GoodPart p B r1 r2)
+    (hnz : ∀ a b : Fin 4, a ≠ b → Dm r1 r2 a b ≠ 0) (a b : Fin 4) (hab : a ≠ b) :
+    |((Dm r1 r2 a b : ℤ) : ℝ)| ≤ (p : ℝ) ^ B := by
+  obtain ⟨c, d, hac, had, hbc, hbd, hcd, -⟩ := exists_compl a b hab
+  by_contra hc
+  exact hbad ⟨a, b, c, d, hab, hac, had, hbc, hbd, hcd, hnz a b hab, hnz c d hcd, lt_of_not_ge hc⟩
+
+/-- the elements counted by Lemma 3 -/
+noncomputable def SpanSet (B : ℝ) (x : (ZMod (p ^ j))ˣ) : Finset (ZMod (p ^ j))ˣ :=
+  Finset.univ.filter (fun z : (ZMod (p ^ j))ˣ => z ∈ Delta p j ∧
+    ∃ a b d : ℤ, (d : ZMod (p ^ j)) * (z : ZMod (p ^ j)) = a + b * (x : ZMod (p ^ j)) ∧ 0 < |d| ∧
+      (|d| : ℝ) ≤ (p : ℝ) ^ B ∧ (|a| : ℝ) ≤ (p : ℝ) ^ B ∧ (|b| : ℝ) ≤ (p : ℝ) ^ B)
+
+/-- **(bad plane ⟹ Lemma 3)** `η_l/η_0 ∈ SpanSet(η_1/η_0)` for `l = 2, 3` -/
+lemma bad_rep (B : ℝ) {β : ℝ} {η : Fin 4 → (ZMod (p ^ j))ˣ} {r1 r2 : Fin 4 → ℤ}
+    (h : PB p j β η r1 r2) (hΔ : ∀ k, η k ∈ Delta p j)
+    (hnz : ∀ a b : Fin 4, a ≠ b → Dm r1 r2 a b ≠ 0)
+    (hsm : ∀ a b : Fin 4, a ≠ b → |((Dm r1 r2 a b : ℤ) : ℝ)| ≤ (p : ℝ) ^ B)
+    (l l' : Fin 4) (hl : l = 2 ∧ l' = 3 ∨ l = 3 ∧ l' = 2) :
+    η l * (η 0)⁻¹ ∈ SpanSet p j B (η 1 * (η 0)⁻¹) := by
+  have hrel := sum_Dm p j h l'
+  rw [Fin.sum_univ_four] at hrel
+  refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, mul_mem (hΔ l) (inv_mem (hΔ 0)),
+    -Dm r1 r2 0 l', -Dm r1 r2 1 l', Dm r1 r2 l l', ?_, ?_, hsm _ _ ?_, ?_, ?_⟩
+  · have hinv : (η 0 : ZMod (p ^ j)) * ((η 0)⁻¹ : (ZMod (p ^ j))ˣ) = 1 := by
+      rw [← Units.val_mul, mul_inv_cancel, Units.val_one]
+    simp only [Units.val_mul]
+    rcases hl with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · have h33 : Dm r1 r2 3 3 = 0 := by simp [Dm]
+      rw [h33] at hrel
+      push_cast at hrel ⊢
+      linear_combination (((η 0)⁻¹ : (ZMod (p ^ j))ˣ) : ZMod (p ^ j)) * hrel -
+        ((Dm r1 r2 0 3 : ℤ) : ZMod (p ^ j)) * hinv
+    · have h22 : Dm r1 r2 2 2 = 0 := by simp [Dm]
+      rw [h22] at hrel
+      push_cast at hrel ⊢
+      linear_combination (((η 0)⁻¹ : (ZMod (p ^ j))ˣ) : ZMod (p ^ j)) * hrel -
+        ((Dm r1 r2 0 2 : ℤ) : ZMod (p ^ j)) * hinv
+  · exact abs_pos.mpr (hnz _ _ (by rcases hl with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> decide))
+  · rcases hl with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> decide
+  · rw [Int.cast_neg, abs_neg]; exact hsm _ _ (by rcases hl with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> decide)
+  · rw [Int.cast_neg, abs_neg]; exact hsm _ _ (by rcases hl with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> decide)
+
+/-- **(bad count)** if every `SpanSet(x)`, `x ∈ Δ`, has at most `Cs` elements, at most
+`(p-1)² Cs²` tuples have `η_2/η_0, η_3/η_0 ∈ SpanSet(η_1/η_0)` -/
+lemma bad_count (B Cs : ℝ) (hCs : 0 ≤ Cs) (hj : 2 ≤ j)
+    (hS : ∀ x ∈ Delta p j, ((SpanSet p j B x).card : ℝ) ≤ Cs) :
+    (((T4 p j).filter (fun η => η 2 * (η 0)⁻¹ ∈ SpanSet p j B (η 1 * (η 0)⁻¹) ∧
+      η 3 * (η 0)⁻¹ ∈ SpanSet p j B (η 1 * (η 0)⁻¹))).card : ℝ) ≤ ((p : ℝ) - 1) ^ 2 * Cs ^ 2 := by
+  rw [card_filter_T4, sum_T4]
+  simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two, Matrix.cons_val_three,
+    Matrix.head_cons, Matrix.tail_cons]
+  have hΔ : ∀ a ∈ Ds p j, a ∈ Delta p j := fun a h => by simpa [Ds] using h
+  have hinner : ∀ a ∈ Ds p j, ∀ b ∈ Ds p j,
+      (∑ c ∈ Ds p j, if c * a⁻¹ ∈ SpanSet p j B (b * a⁻¹) then (1 : ℝ) else 0) ≤ Cs := by
+    intro a ha b hb
+    rw [Finset.sum_boole]
+    refine le_trans ?_ (hS _ (mul_mem (hΔ b hb) (inv_mem (hΔ a ha))))
+    exact_mod_cast Finset.card_le_card_of_injOn (fun c => c * a⁻¹)
+      (fun c hc => (Finset.mem_filter.mp hc).2) (fun c _ c' _ h => mul_right_cancel h)
+  have e : ∀ a b c d : (ZMod (p ^ j))ˣ,
+      (if c * a⁻¹ ∈ SpanSet p j B (b * a⁻¹) ∧ d * a⁻¹ ∈ SpanSet p j B (b * a⁻¹) then (1 : ℝ) else 0)
+        = (if c * a⁻¹ ∈ SpanSet p j B (b * a⁻¹) then (1 : ℝ) else 0) *
+          (if d * a⁻¹ ∈ SpanSet p j B (b * a⁻¹) then (1 : ℝ) else 0) := by
+    intro a b c d; split_ifs <;> simp_all
+  simp_rw [e, ← Finset.mul_sum, ← Finset.sum_mul]
+  have h0 : ∀ a b, 0 ≤ ∑ c ∈ Ds p j, if c * a⁻¹ ∈ SpanSet p j B (b * a⁻¹) then (1 : ℝ) else 0 :=
+    fun a b => Finset.sum_nonneg fun _ _ => by split_ifs <;> norm_num
+  calc ∑ a ∈ Ds p j, ∑ b ∈ Ds p j,
+        (∑ c ∈ Ds p j, if c * a⁻¹ ∈ SpanSet p j B (b * a⁻¹) then (1 : ℝ) else 0) *
+          (∑ d ∈ Ds p j, if d * a⁻¹ ∈ SpanSet p j B (b * a⁻¹) then (1 : ℝ) else 0)
+      ≤ ∑ _a ∈ Ds p j, ∑ _b ∈ Ds p j, Cs * Cs :=
+        Finset.sum_le_sum fun a ha => Finset.sum_le_sum fun b hb =>
+          mul_le_mul (hinner a ha b hb) (hinner a ha b hb) (h0 a b) hCs
+    _ = _ := by
+        rw [Finset.sum_const, Finset.sum_const, nsmul_eq_mul, nsmul_eq_mul, card_Ds p j (by omega)]
+        ring
+
 end MuZero.Up4C
