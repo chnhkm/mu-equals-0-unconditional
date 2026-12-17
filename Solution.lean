@@ -4205,6 +4205,176 @@ theorem mix (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M] (F : 
               (Xchars p j).card - m2‖ ≤ C := by
   sorry
 
+namespace AsymAux
+
+/-- natural numbers eventually satisfy what large reals satisfy -/
+lemma ev_nat {f : ℝ → Prop} (h : ∀ᶠ x in Filter.atTop, f x) : ∃ N : ℕ, ∀ p : ℕ, N ≤ p → f p := by
+  have := (tendsto_natCast_atTop_atTop (R := ℝ)).eventually h
+  exact Filter.eventually_atTop.mp this
+
+lemma ev_rpow_ge (a K : ℝ) (ha : 0 < a) : ∀ᶠ x : ℝ in Filter.atTop, K ≤ x ^ a :=
+  (tendsto_rpow_atTop ha).eventually_ge_atTop K
+
+lemma log_Zpar (p : ℕ) (β : ℝ) : Real.log (Zpar p β) = (p : ℝ) ^ β := by
+  simp [Zpar]
+
+/-- `K (1 + log x)² ≤ x^a` for large `x` -/
+lemma ev_log_sq (a K : ℝ) (ha : 0 < a) :
+    ∀ᶠ x : ℝ in Filter.atTop, K * (1 + Real.log x) ^ 2 ≤ x ^ a := by
+  set b := a / 4
+  have hb : 0 < b := by positivity
+  set K' := max K 0 * (1 + 1 / b) ^ 2
+  filter_upwards [ev_rpow_ge (a / 2) K' (by positivity), Filter.eventually_ge_atTop 1] with x hx hx1
+  have hx0 : 0 < x := by linarith
+  have hlog : 0 ≤ Real.log x := Real.log_nonneg hx1
+  have h1 : Real.log x ≤ x ^ b / b := Real.log_le_rpow_div hx0.le hb
+  have hxb : 1 ≤ x ^ b := Real.one_le_rpow hx1 hb.le
+  have h2 : 1 + Real.log x ≤ x ^ b * (1 + 1 / b) := by
+    rw [mul_add, mul_one, mul_one_div]; linarith
+  have h3 : (1 + Real.log x) ^ 2 ≤ x ^ (a / 2) * (1 + 1 / b) ^ 2 := by
+    calc (1 + Real.log x) ^ 2 ≤ (x ^ b * (1 + 1 / b)) ^ 2 := pow_le_pow_left₀ (by linarith) h2 2
+      _ = x ^ (a / 2) * (1 + 1 / b) ^ 2 := by
+        rw [mul_pow, ← Real.rpow_natCast, ← Real.rpow_mul hx0.le]; congr 2; simp only [b]; push_cast; ring
+  have h4 : K * (1 + Real.log x) ^ 2 ≤ max K 0 * (x ^ (a / 2) * (1 + 1 / b) ^ 2) :=
+    (mul_le_mul_of_nonneg_right (le_max_left K 0) (by positivity)).trans
+      (mul_le_mul_of_nonneg_left h3 (le_max_right K 0))
+  have h5 : x ^ a = x ^ (a / 2) * x ^ (a / 2) := by rw [← Real.rpow_add hx0]; ring_nf
+  rw [h5]
+  calc K * (1 + Real.log x) ^ 2 ≤ max K 0 * (x ^ (a / 2) * (1 + 1 / b) ^ 2) := h4
+    _ = x ^ (a / 2) * K' := by ring
+    _ ≤ x ^ (a / 2) * x ^ (a / 2) := mul_le_mul_of_nonneg_left hx (by positivity)
+
+end AsymAux
+
+namespace Lemma2Aux
+open ComplexConjugate
+
+lemma conj_stdAddChar {N : ℕ} [NeZero N] (x : ZMod N) :
+    conj (ZMod.stdAddChar x) = ZMod.stdAddChar (-x) := by
+  rw [AddChar.map_neg_eq_inv, ZMod.stdAddChar_apply]
+  exact (Circle.coe_inv_eq_conj _).symm.trans (Circle.coe_inv _)
+
+/-- the correlation identity: `𝔼_a S°(a) \overline{T_U(a)} = (p-1)/Ω · 𝔼_χ L(E,χ,1) \overline{P_U(χ)}` -/
+lemma corr_identity (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M] (F : Newform M 2)
+    (hF : E.IsNewformOf F) (p : ℕ) [hpf : Fact p.Prime] (hp : p ≠ 2) (j : ℕ) (hj : 2 ≤ j)
+    (w : ℝ → ℝ) (U : ℝ) :
+    (∑ a : (ZMod (p ^ j))ˣ, (Scirc E F p j a : ℂ) * conj (TU F w p j U (a : ZMod (p ^ j)))) /
+        Fintype.card (ZMod (p ^ j))ˣ =
+      ((p : ℂ) - 1) / (period E : ℂ) *
+        ((∑ χ ∈ Xchars p j, twistedL F χ * conj (PU F w p χ U)) / (Xchars p j).card) := by
+  set q := p ^ j
+  set Δs := (Delta p j : Set (ZMod q)ˣ).toFinset
+  set c : ℕ → ℂ := fun n => lam F n / Real.sqrt n * w (n / U)
+  have hc : ∀ n, conj (c n) = conj (lam F n) / Real.sqrt n * w (n / U) := fun n => by
+    simp [c, map_div₀, Complex.conj_ofReal]
+  -- the integer `N(η, n)` with `N ≡ ηn`
+  set N : (ZMod q)ˣ → ℕ → ℤ := fun η n => (((η : ZMod q) * n).val : ℤ)
+  have hN : ∀ η n, ((N η n : ℤ) : ZMod q) = (η : ZMod q) * n := fun η n => by
+    simp [N]
+  have hconjT : ∀ a : (ZMod q)ˣ, conj (TU F w p j U (a : ZMod q)) =
+      ∑ η ∈ Δs, ∑ n ∈ idx p U, conj (c n) *
+        ZMod.stdAddChar (-(a : ZMod q) * ((N η n : ℤ) : ZMod q)) := by
+    intro a
+    simp only [TU, map_sum, map_mul, hN]
+    refine Finset.sum_congr rfl fun η _ => Finset.sum_congr rfl fun n _ => ?_
+    rw [conj_stdAddChar]
+    simp only [c, map_mul]
+    congr 1
+    ring_nf
+  have hG0 : (Fintype.card (ZMod q)ˣ : ℂ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
+  have hf3 := fun n => (fourier E F hF p hp j hj).2.2 n
+  -- swap the sums
+  have hswap : ∑ a : (ZMod q)ˣ, (Scirc E F p j a : ℂ) * conj (TU F w p j U (a : ZMod q)) =
+      ∑ η ∈ Δs, ∑ n ∈ idx p U, conj (c n) * ∑ a : (ZMod q)ˣ, (Scirc E F p j a : ℂ) *
+        ZMod.stdAddChar (-(a : ZMod q) * ((N η n : ℤ) : ZMod q)) := by
+    simp_rw [hconjT, Finset.mul_sum]
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun η _ => ?_
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun n _ => Finset.sum_congr rfl fun a _ => ?_
+    ring
+  rw [hswap, Finset.sum_div]
+  have hstep : ∀ η ∈ Δs, ∀ n, conj (c n) * (∑ a : (ZMod q)ˣ, (Scirc E F p j a : ℂ) *
+        ZMod.stdAddChar (-(a : ZMod q) * ((N η n : ℤ) : ZMod q))) =
+      conj (c n) * (Fintype.card (ZMod q)ˣ : ℂ) * (1 / (period E : ℂ) *
+        ((∑ χ ∈ Xchars p j, χ⁻¹ (n : ZMod q) * twistedL F χ) / (Xchars p j).card)) := by
+    intro η hη n
+    have h := hf3 (N η n)
+    rw [div_eq_iff hG0] at h
+    rw [h, hN]
+    have hχinv : ∀ χ ∈ Xchars p j, χ⁻¹ ((η : ZMod q) * n) = χ⁻¹ (n : ZMod q) := by
+      intro χ hχ
+      have htriv : χ (η : ZMod q) = 1 := by
+        have := (by simpa [Xchars] using hχ : χ.IsPrimitive ∧ ∀ η ∈ Delta p j, χ (η : ZMod q) = 1)
+        exact this.2 η (by simpa [Δs] using hη)
+      rw [map_mul, MulChar.inv_apply_eq_inv', htriv, inv_one, one_mul]
+    rw [Finset.sum_congr rfl fun χ hχ' => by rw [hχinv χ hχ']]
+    ring
+  set B : ℕ → ℂ := fun n => 1 / (period E : ℂ) *
+    ((∑ χ ∈ Xchars p j, χ⁻¹ (n : ZMod q) * twistedL F χ) / (Xchars p j).card)
+  have hinner : ∀ η ∈ Δs, (∑ n ∈ idx p U, conj (c n) * ∑ a : (ZMod q)ˣ, (Scirc E F p j a : ℂ) *
+      ZMod.stdAddChar (-(a : ZMod q) * ((N η n : ℤ) : ZMod q))) / Fintype.card (ZMod q)ˣ =
+      ∑ n ∈ idx p U, conj (c n) * B n := by
+    intro η hη
+    rw [Finset.sum_congr rfl fun n _ => hstep η hη n, Finset.sum_div]
+    refine Finset.sum_congr rfl fun n _ => ?_
+    simp only [B]
+    field_simp
+  rw [Finset.sum_congr rfl hinner, Finset.sum_const, nsmul_eq_mul,
+    FourierAux.card_Delta_finset j (by omega)]
+  have hPU : ∀ χ : DirichletCharacter ℂ q, conj (PU F w p χ U) =
+      ∑ n ∈ idx p U, conj (c n) * χ⁻¹ (n : ZMod q) := by
+    intro χ
+    simp only [PU, map_sum, map_mul]
+    refine Finset.sum_congr rfl fun n _ => ?_
+    rw [← MulChar.star_apply' χ]
+    simp only [c, map_mul]
+    rfl
+  simp_rw [hPU]
+  simp only [B, Finset.mul_sum, Finset.sum_div, Finset.sum_mul]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun χ _ => Finset.sum_congr rfl fun n _ => ?_
+  ring
+
+/-- Hölder's inequality in the form used: `(Σ fg)⁴ ≤ (Σ f)² (Σ f²) (Σ g⁴)` for `f, g ≥ 0`
+(two applications of Cauchy–Schwarz). -/
+lemma holder_four {ι : Type*} (s : Finset ι) (f g : ι → ℝ) (hf : ∀ i, 0 ≤ f i) (hg : ∀ i, 0 ≤ g i) :
+    (∑ i ∈ s, f i * g i) ^ 4 ≤ (∑ i ∈ s, f i) ^ 2 * (∑ i ∈ s, f i ^ 2) * ∑ i ∈ s, g i ^ 4 := by
+  have h1 : (∑ i ∈ s, f i * g i) ^ 2 ≤ (∑ i ∈ s, f i) * ∑ i ∈ s, f i * g i ^ 2 := by
+    have := Finset.sum_mul_sq_le_sq_mul_sq s (fun i => Real.sqrt (f i))
+      (fun i => Real.sqrt (f i) * g i)
+    have e1 : ∀ i, Real.sqrt (f i) * (Real.sqrt (f i) * g i) = f i * g i := fun i => by
+      rw [← mul_assoc, Real.mul_self_sqrt (hf i)]
+    have e2 : ∀ i, Real.sqrt (f i) ^ 2 = f i := fun i => Real.sq_sqrt (hf i)
+    have e3 : ∀ i, (Real.sqrt (f i) * g i) ^ 2 = f i * g i ^ 2 := fun i => by
+      rw [mul_pow, Real.sq_sqrt (hf i)]
+    simpa only [e1, e2, e3] using this
+  have h2 : (∑ i ∈ s, f i * g i ^ 2) ^ 2 ≤ (∑ i ∈ s, f i ^ 2) * ∑ i ∈ s, g i ^ 4 := by
+    have := Finset.sum_mul_sq_le_sq_mul_sq s f (fun i => g i ^ 2)
+    simpa only [← pow_mul] using this
+  have hA : 0 ≤ ∑ i ∈ s, f i * g i := Finset.sum_nonneg fun i _ => mul_nonneg (hf i) (hg i)
+  have hB : 0 ≤ ∑ i ∈ s, f i := Finset.sum_nonneg fun i _ => hf i
+  have hC : 0 ≤ ∑ i ∈ s, f i * g i ^ 2 :=
+    Finset.sum_nonneg fun i _ => mul_nonneg (hf i) (pow_nonneg (hg i) 2)
+  calc (∑ i ∈ s, f i * g i) ^ 4 = ((∑ i ∈ s, f i * g i) ^ 2) ^ 2 := by ring
+    _ ≤ ((∑ i ∈ s, f i) * ∑ i ∈ s, f i * g i ^ 2) ^ 2 := pow_le_pow_left₀ (by positivity) h1 2
+    _ = (∑ i ∈ s, f i) ^ 2 * (∑ i ∈ s, f i * g i ^ 2) ^ 2 := by ring
+    _ ≤ (∑ i ∈ s, f i) ^ 2 * ((∑ i ∈ s, f i ^ 2) * ∑ i ∈ s, g i ^ 4) :=
+        mul_le_mul_of_nonneg_left h2 (by positivity)
+    _ = _ := by ring
+
+/-- the fourth moment over units is at most `q/|G|` times `J` -/
+lemma units_fourth_le {q : ℕ} [NeZero q] (g : ZMod q → ℝ) (hg : ∀ x, 0 ≤ g x) :
+    ∑ a : (ZMod q)ˣ, g a ≤ ∑ x : ZMod q, g x := by
+  have : ∑ a : (ZMod q)ˣ, g a = ∑ x ∈ Finset.univ.map ⟨Units.val, Units.val_injective⟩, g x := by
+    rw [Finset.sum_map]; rfl
+  rw [this]
+  exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun x _ _ => hg x
+
+end Lemma2Aux
+
+open Lemma2Aux AsymAux ComplexConjugate in
+set_option maxHeartbeats 2000000 in
 /-- **Lemma 2** (`lower`): under (gap), at an admissible scale with `M(q) ≤ C₀ log q`,
 `J ≫ p³ (log Z)⁴ / (log q)³`. -/
 theorem lemma2_lower (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M]
@@ -4217,7 +4387,184 @@ theorem lemma2_lower (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero
         GapProperty E F D p j →
           c * (p : ℝ) ^ 3 * Real.log (Zpar p β) ^ 4 / Real.log ((p : ℝ) ^ j) ^ 3 ≤
             fourthMoment F w p j β := by
-  sorry
+  obtain ⟨C, hC, P₁, hmix⟩ := mix E F hF s β c₁ c₂ hs hβ hc w hw
+  set Ω := period E with hΩdef
+  have hΩ : 0 < Ω := WeierstrassCurve.leastPositiveRealPeriod_neronLattice_pos E
+  set C₀' := max C₀ 1
+  have hC₀' : 0 < C₀' := lt_of_lt_of_le one_pos (le_max_right _ _)
+  have hDr : (0 : ℝ) < D := by exact_mod_cast hD
+  refine ⟨Ω ^ 2 / (2048 * C ^ 4 * (D : ℝ) ^ 2 * C₀' ^ 3), by positivity, ?_⟩
+  obtain ⟨P₂, h2⟩ := ev_nat ((Filter.eventually_ge_atTop (3 : ℝ)).and
+    (ev_rpow_ge (β / 2) (4 * C ^ 2 + 2) (by linarith [hβ.1])))
+  refine ⟨max P₁ P₂, ?_⟩
+  intro p _ hp j hj hsc hM hgap
+  have hp1 : P₁ ≤ p := le_trans (le_max_left _ _) hp
+  have hp2 : P₂ ≤ p := le_trans (le_max_right _ _) hp
+  obtain ⟨hx3, ht⟩ := h2 p hp2
+  have hpne2 : p ≠ 2 := by
+    intro h; rw [h] at hx3; norm_num at hx3
+  set x : ℝ := (p : ℝ) with hxdef
+  have hx0 : 0 < x := by linarith
+  set LZ := Real.log (Zpar p β) with hLZdef
+  set LY := Real.log (Ypar p β) with hLYdef
+  set Lq := Real.log ((p : ℝ) ^ j) with hLqdef
+  have hLZ : LZ = x ^ β := log_Zpar p β
+  have hLY : LY = x ^ (β / 2) := by simp only [hLYdef, Ypar, Real.log_exp, hxdef]
+  have hLq : 0 < Lq := lt_of_lt_of_le (mul_pos hc.1 (by positivity)) hsc.1
+  -- `mix` at `Z` and `Y`
+  have hmZ := hmix p hp1 j hj hsc (Zpar p β) (by simp)
+  have hmY := hmix p hp1 j hj hsc (Ypar p β) (by simp)
+  dsimp only at hmZ hmY
+  set XZ := (∑ χ ∈ Xchars p j, twistedL F χ * conj (PU F w p χ (Zpar p β))) / (Xchars p j).card
+  set XY := (∑ χ ∈ Xchars p j, twistedL F χ * conj (PU F w p χ (Ypar p β))) / (Xchars p j).card
+  set mZ := (∑ χ ∈ Xchars p j, ‖PU F w p χ (Zpar p β)‖ ^ 2) / (Xchars p j).card
+  set mY := (∑ χ ∈ Xchars p j, ‖PU F w p χ (Ypar p β)‖ ^ 2) / (Xchars p j).card
+  obtain ⟨⟨hmZlo, -⟩, hXZ⟩ := hmZ
+  obtain ⟨⟨-, hmYhi⟩, hXY⟩ := hmY
+  -- `‖XZ - XY‖ ≥ log Z / (2C)`
+  have hasym : C * LY + 2 * C ≤ LZ / (2 * C) := by
+    rw [hLZ, hLY]
+    set t := x ^ (β / 2)
+    have htt : x ^ β = t * t := by rw [← Real.rpow_add hx0]; ring_nf
+    rw [htt, le_div_iff₀ (by positivity)]
+    have ht2 : 2 ≤ t := by nlinarith
+    nlinarith [mul_le_mul_of_nonneg_left ht (show 0 ≤ t by linarith)]
+  have hdiff : LZ / (2 * C) ≤ ‖XZ - XY‖ := by
+    have e : (((mZ - mY : ℝ)) : ℂ) = (XZ - XY) - (XZ - mZ) + (XY - mY) := by push_cast; ring
+    have h1 : |mZ - mY| ≤ ‖XZ - XY‖ + C + C := by
+      rw [← Real.norm_eq_abs, ← Complex.norm_real, e]
+      calc ‖(XZ - XY) - (XZ - (mZ : ℂ)) + (XY - mY)‖
+          ≤ ‖(XZ - XY) - (XZ - (mZ : ℂ))‖ + ‖XY - (mY : ℂ)‖ := norm_add_le _ _
+        _ ≤ ‖XZ - XY‖ + ‖XZ - (mZ : ℂ)‖ + ‖XY - (mY : ℂ)‖ := by
+          gcongr; exact norm_sub_le _ _
+        _ ≤ ‖XZ - XY‖ + C + C := by gcongr
+    have h2 := le_abs_self (mZ - mY)
+    have h3 : LZ / C - LZ / (2 * C) = LZ / (2 * C) := by field_simp; ring
+    linarith
+  -- the correlation with `T = T_Z - T_Y`
+  set T : ZMod (p ^ j) → ℂ := fun a => TU F w p j (Zpar p β) a - TU F w p j (Ypar p β) a
+  have hcorr : (∑ a : (ZMod (p ^ j))ˣ, (Scirc E F p j a : ℂ) * conj (T a)) /
+      Fintype.card (ZMod (p ^ j))ˣ = ((p : ℂ) - 1) / (Ω : ℂ) * (XZ - XY) := by
+    have hZ := corr_identity E F hF p hpne2 j hj w (Zpar p β)
+    have hY := corr_identity E F hF p hpne2 j hj w (Ypar p β)
+    simp only [T, map_sub, mul_sub, Finset.sum_sub_distrib, sub_div, hZ, hY]
+    ring
+  have hpp := (Fact.out : p.Prime)
+  have hx1 : 1 < x := by linarith
+  set G : ℝ := (Fintype.card (ZMod (p ^ j))ˣ : ℝ) with hGdef
+  have hG : G = x ^ (j - 1) * (x - 1) := by
+    rw [hGdef, ZMod.card_units_eq_totient, Nat.totient_prime_pow hpp (by omega)]
+    push_cast [Nat.cast_sub hpp.one_le]; ring
+  have hGpos : 0 < G := by rw [hG]; exact mul_pos (by positivity) (by linarith)
+  set f : (ZMod (p ^ j))ˣ → ℝ := fun a => |Scirc E F p j a|
+  set g : (ZMod (p ^ j))ˣ → ℝ := fun a => ‖T (a : ZMod (p ^ j))‖
+  set a := (x - 1) * LZ / (2 * C * Ω) with hadef
+  have hLZ0 : 0 ≤ LZ := by rw [hLZ]; positivity
+  have ha0 : 0 ≤ a := by rw [hadef]; exact div_nonneg (mul_nonneg (by linarith) hLZ0) (by positivity)
+  -- `a ≤ 𝔼 f g`
+  have hfg : a ≤ (∑ i, f i * g i) / G := by
+    have hn := congrArg norm hcorr
+    rw [norm_div, norm_mul] at hn
+    have e1 : ‖((p : ℂ) - 1) / (Ω : ℂ)‖ = (x - 1) / Ω := by
+      rw [show ((p : ℂ) - 1) / (Ω : ℂ) = (((x - 1) / Ω : ℝ) : ℂ) by rw [hxdef]; push_cast; ring,
+        Complex.norm_real, Real.norm_eq_abs, abs_of_pos (div_pos (by linarith) hΩ)]
+    have e2 : ‖((Fintype.card (ZMod (p ^ j))ˣ : ℕ) : ℂ)‖ = G := by
+      rw [Complex.norm_natCast]
+    rw [e1, e2] at hn
+    have hle : ‖∑ i, (Scirc E F p j i : ℂ) * conj (T i)‖ ≤ ∑ i, f i * g i := by
+      refine (norm_sum_le _ _).trans (le_of_eq (Finset.sum_congr rfl fun i _ => ?_))
+      rw [norm_mul, Complex.norm_conj, Complex.norm_real, Real.norm_eq_abs]
+    have h3 : a ≤ (x - 1) / Ω * ‖XZ - XY‖ := by
+      calc a = (x - 1) / Ω * (LZ / (2 * C)) := by rw [hadef]; field_simp
+        _ ≤ (x - 1) / Ω * ‖XZ - XY‖ :=
+          mul_le_mul_of_nonneg_left hdiff (div_nonneg (by linarith) hΩ.le)
+    rw [← hn] at h3
+    exact h3.trans (div_le_div_of_nonneg_right hle hGpos.le)
+  -- Hölder for averages
+  have hH := holder_four Finset.univ f g (fun i => abs_nonneg _) (fun i => norm_nonneg _)
+  set Ef := (∑ i, f i) / G
+  set Ef2 := (∑ i, f i ^ 2) / G
+  set Eg4 := (∑ i, g i ^ 4) / G
+  have hHavg : ((∑ i, f i * g i) / G) ^ 4 ≤ Ef ^ 2 * Ef2 * Eg4 := by
+    have e : Ef ^ 2 * Ef2 * Eg4 = ((∑ i, f i) ^ 2 * (∑ i, f i ^ 2) * ∑ i, g i ^ 4) / G ^ 4 := by
+      simp only [Ef, Ef2, Eg4]
+      field_simp
+    rw [e, div_pow]
+    exact div_le_div_of_nonneg_right hH (by positivity)
+  -- spacing and the second moment
+  have hsp : Ef ≤ 2 * D / x * Ef2 := by
+    have h := spacing E F D hD p j hj hgap
+    have e1 : Ef2 = avgG p j (fun a => Scirc E F p j a ^ 2) := by
+      simp only [Ef2, avgG, f, sq_abs, hGdef]
+    rw [e1]; exact h
+  set A := (x - 1) * C₀' * Lq / Ω ^ 2 with hAdef
+  have hEf2 : Ef2 ≤ A := by
+    have h := (fourier E F hF p hpne2 j hj).2.1
+    have e1 : Ef2 = avgG p j (fun a => Scirc E F p j a ^ 2) := by
+      simp only [Ef2, avgG, f, sq_abs, hGdef]
+    rw [e1, h, hAdef]
+    have hM' : secondMoment F p j ≤ C₀' * Lq :=
+      hM.trans (mul_le_mul_of_nonneg_right (le_max_left _ _) hLq.le)
+    have : ((p : ℝ) - 1) / Ω ^ 2 * secondMoment F p j ≤ ((p : ℝ) - 1) / Ω ^ 2 * (C₀' * Lq) :=
+      mul_le_mul_of_nonneg_left hM' (div_nonneg (by linarith) (by positivity))
+    calc ((p : ℝ) - 1) / Ω ^ 2 * secondMoment F p j ≤ ((p : ℝ) - 1) / Ω ^ 2 * (C₀' * Lq) := this
+      _ = (x - 1) * C₀' * Lq / Ω ^ 2 := by rw [hxdef]; ring
+  -- the fourth moment over units
+  set J := fourthMoment F w p j β with hJdef
+  have hJ0 : 0 ≤ J := by rw [hJdef, fourthMoment]; positivity
+  have hEg4 : Eg4 ≤ 2 * J := by
+    have h1 : ∑ i, g i ^ 4 ≤ ∑ y : ZMod (p ^ j), ‖T y‖ ^ 4 :=
+      units_fourth_le (fun y => ‖T y‖ ^ 4) (fun y => by positivity)
+    have h2 : ∑ y : ZMod (p ^ j), ‖T y‖ ^ 4 = x ^ j * J := by
+      have hJe : J = (∑ y : ZMod (p ^ j), ‖T y‖ ^ 4) / x ^ j := rfl
+      rw [hJe]
+      field_simp
+    have h3 : x ^ j = x * x ^ (j - 1) := by
+      rw [← pow_succ']; congr 1; omega
+    rw [h2, h3] at h1
+    have h4 : Eg4 ≤ x * x ^ (j - 1) * J / G := div_le_div_of_nonneg_right h1 hGpos.le
+    refine h4.trans ?_
+    rw [div_le_iff₀ hGpos, hG]
+    have hxj : 0 ≤ x ^ (j - 1) * J := by positivity
+    nlinarith
+  -- combine
+  have hEf0 : 0 ≤ Ef := div_nonneg (Finset.sum_nonneg fun i _ => abs_nonneg _) hGpos.le
+  have hEf20 : 0 ≤ Ef2 := div_nonneg (Finset.sum_nonneg fun i _ => by positivity) hGpos.le
+  have hEg40 : 0 ≤ Eg4 := div_nonneg (Finset.sum_nonneg fun i _ => by positivity) hGpos.le
+  have hA0 : 0 ≤ A := le_trans hEf20 hEf2
+  have hEfA : Ef ≤ 2 * D / x * A := hsp.trans (mul_le_mul_of_nonneg_left hEf2 (by positivity))
+  have key : a ^ 4 ≤ (2 * D / x * A) ^ 2 * A * (2 * J) := by
+    calc a ^ 4 ≤ ((∑ i, f i * g i) / G) ^ 4 := pow_le_pow_left₀ ha0 hfg 4
+      _ ≤ Ef ^ 2 * Ef2 * Eg4 := hHavg
+      _ ≤ (2 * D / x * A) ^ 2 * A * (2 * J) := by
+        apply mul_le_mul (mul_le_mul (pow_le_pow_left₀ hEf0 hEfA 2) hEf2 hEf20 (by positivity))
+          hEg4 hEg40 (by positivity)
+  -- clear denominators
+  have hP : (x - 1) ^ 4 * LZ ^ 4 * x ^ 2 * Ω ^ 2 ≤
+      128 * C ^ 4 * (D : ℝ) ^ 2 * (x - 1) ^ 3 * C₀' ^ 3 * Lq ^ 3 * J := by
+    have h := mul_le_mul_of_nonneg_left key (show 0 ≤ 16 * C ^ 4 * Ω ^ 6 * x ^ 2 by positivity)
+    have e1 : 16 * C ^ 4 * Ω ^ 6 * x ^ 2 * a ^ 4 = (x - 1) ^ 4 * LZ ^ 4 * x ^ 2 * Ω ^ 2 := by
+      rw [hadef]; field_simp; ring
+    have e2 : 16 * C ^ 4 * Ω ^ 6 * x ^ 2 * ((2 * D / x * A) ^ 2 * A * (2 * J)) =
+        128 * C ^ 4 * (D : ℝ) ^ 2 * (x - 1) ^ 3 * C₀' ^ 3 * Lq ^ 3 * J := by
+      rw [hAdef]; field_simp; ring
+    linarith
+  have hP' : (x - 1) * LZ ^ 4 * x ^ 2 * Ω ^ 2 ≤ 128 * C ^ 4 * (D : ℝ) ^ 2 * C₀' ^ 3 * Lq ^ 3 * J := by
+    have hx13 : 0 < (x - 1) ^ 3 := by have : 0 < x - 1 := by linarith
+                                      positivity
+    refine le_of_mul_le_mul_right ?_ hx13
+    calc (x - 1) * LZ ^ 4 * x ^ 2 * Ω ^ 2 * (x - 1) ^ 3 = (x - 1) ^ 4 * LZ ^ 4 * x ^ 2 * Ω ^ 2 := by ring
+      _ ≤ _ := hP
+      _ = _ := by ring
+  rw [div_le_iff₀ (by positivity)]
+  have hx16 : x ≤ 16 * (x - 1) := by linarith
+  have hfin : x ^ 3 * LZ ^ 4 * Ω ^ 2 ≤ 16 * ((x - 1) * LZ ^ 4 * x ^ 2 * Ω ^ 2) := by
+    have : 0 ≤ LZ ^ 4 * x ^ 2 * Ω ^ 2 := by positivity
+    nlinarith
+  have e3 : Ω ^ 2 / (2048 * C ^ 4 * (D : ℝ) ^ 2 * C₀' ^ 3) * x ^ 3 * LZ ^ 4 =
+      x ^ 3 * LZ ^ 4 * Ω ^ 2 / (2048 * C ^ 4 * (D : ℝ) ^ 2 * C₀' ^ 3) := by ring
+  rw [e3, div_le_iff₀ (by positivity)]
+  nlinarith
 
 /-! ## §5. Counting the contributing quadruples -/
 
@@ -4263,7 +4610,7 @@ theorem lemma4_up4 (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M
   sorry
 
 namespace DescentAux
-open RankAux
+open RankAux AsymAux
 open scoped Pointwise
 
 /-- a cutoff function -/
@@ -4478,17 +4825,6 @@ lemma amplify_set (hp2 : p ≠ 2) (i i' : ℕ) (hii : i' ≤ i) (H : ℝ) (hH : 
 
 end RepAux
 
-/-- natural numbers eventually satisfy what large reals satisfy -/
-lemma ev_nat {f : ℝ → Prop} (h : ∀ᶠ x in Filter.atTop, f x) : ∃ N : ℕ, ∀ p : ℕ, N ≤ p → f p := by
-  have := (tendsto_natCast_atTop_atTop (R := ℝ)).eventually h
-  exact Filter.eventually_atTop.mp this
-
-lemma ev_rpow_ge (a K : ℝ) (ha : 0 < a) : ∀ᶠ x : ℝ in Filter.atTop, K ≤ x ^ a :=
-  (tendsto_rpow_atTop ha).eventually_ge_atTop K
-
-lemma log_Zpar (p : ℕ) (β : ℝ) : Real.log (Zpar p β) = (p : ℝ) ^ β := by
-  simp [Zpar]
-
 /-- **D1** (§6, first display): Lemmas 2 and 4 give `R₀ ≫ p^{1/3}` at an admissible scale. -/
 lemma R0_lower (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M] (F : Newform M 2)
     (hF : E.IsNewformOf F) (D : ℕ) (hD : 0 < D)
@@ -4589,32 +4925,6 @@ lemma R0_lower (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M] (F
       _ = R := by
         rw [← Real.rpow_natCast, ← Real.rpow_mul hR]; norm_num
   rwa [Real.mul_rpow (by positivity) hx.le] at hR'
-
-/-- `K (1 + log x)² ≤ x^a` for large `x` -/
-lemma ev_log_sq (a K : ℝ) (ha : 0 < a) :
-    ∀ᶠ x : ℝ in Filter.atTop, K * (1 + Real.log x) ^ 2 ≤ x ^ a := by
-  set b := a / 4
-  have hb : 0 < b := by positivity
-  set K' := max K 0 * (1 + 1 / b) ^ 2
-  filter_upwards [ev_rpow_ge (a / 2) K' (by positivity), Filter.eventually_ge_atTop 1] with x hx hx1
-  have hx0 : 0 < x := by linarith
-  have hlog : 0 ≤ Real.log x := Real.log_nonneg hx1
-  have h1 : Real.log x ≤ x ^ b / b := Real.log_le_rpow_div hx0.le hb
-  have hxb : 1 ≤ x ^ b := Real.one_le_rpow hx1 hb.le
-  have h2 : 1 + Real.log x ≤ x ^ b * (1 + 1 / b) := by
-    rw [mul_add, mul_one, mul_one_div]; linarith
-  have h3 : (1 + Real.log x) ^ 2 ≤ x ^ (a / 2) * (1 + 1 / b) ^ 2 := by
-    calc (1 + Real.log x) ^ 2 ≤ (x ^ b * (1 + 1 / b)) ^ 2 := pow_le_pow_left₀ (by linarith) h2 2
-      _ = x ^ (a / 2) * (1 + 1 / b) ^ 2 := by
-        rw [mul_pow, ← Real.rpow_natCast, ← Real.rpow_mul hx0.le]; congr 2; simp only [b]; push_cast; ring
-  have h4 : K * (1 + Real.log x) ^ 2 ≤ max K 0 * (x ^ (a / 2) * (1 + 1 / b) ^ 2) :=
-    (mul_le_mul_of_nonneg_right (le_max_left K 0) (by positivity)).trans
-      (mul_le_mul_of_nonneg_left h3 (le_max_right K 0))
-  have h5 : x ^ a = x ^ (a / 2) * x ^ (a / 2) := by rw [← Real.rpow_add hx0]; ring_nf
-  rw [h5]
-  calc K * (1 + Real.log x) ^ 2 ≤ max K 0 * (x ^ (a / 2) * (1 + 1 / b) ^ 2) := h4
-    _ = x ^ (a / 2) * K' := by ring
-    _ ≤ x ^ (a / 2) * x ^ (a / 2) := mul_le_mul_of_nonneg_left hx (by positivity)
 
 set_option maxHeartbeats 1000000 in
 /-- **D3** (§6, descent step): if `s` is admissible and `(3s-1)/2 < β < s'`, `β < 2s' - 2/3`,
