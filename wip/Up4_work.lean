@@ -953,4 +953,508 @@ lemma ratio_rep (u v : (ZMod (p ^ j))ˣ) (b c : ℤ) (hb : b ≠ 0) (hc : c ≠ 
     push_cast at this
     rw [this, ← hcongQ]; ring
 
+section Minors
+variable {R : Type*} [CommRing R]
+
+/-- the signed maximal minors of three rows in `R⁴` -/
+def mv (x : Fin 3 → Fin 4 → R) (k : Fin 4) : R :=
+  (-1) ^ (k : ℕ) * ((Matrix.of x).submatrix id k.succAbove).det
+
+/-- **(M1)** expansion along the first row -/
+lemma det_cons_eq (y : Fin 4 → R) (x : Fin 3 → Fin 4 → R) :
+    (Matrix.of (Fin.cons y x : Fin 4 → Fin 4 → R)).det = ∑ k, y k * mv x k := by
+  rw [Matrix.det_succ_row_zero]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  simp only [mv, Matrix.of_apply, Fin.cons_zero]
+  have : (Matrix.of (Fin.cons y x : Fin 4 → Fin 4 → R)).submatrix Fin.succ k.succAbove =
+      (Matrix.of x).submatrix id k.succAbove := by
+    ext a b; simp
+  rw [this]; ring
+
+lemma mv_map {S : Type*} [CommRing S] (f : R →+* S) (x : Fin 3 → Fin 4 → R) (k : Fin 4) :
+    f (mv x k) = mv (fun i l => f (x i l)) k := by
+  simp only [mv, map_mul, map_pow, map_neg, map_one]
+  congr 1
+  rw [RingHom.map_det]
+  congr 1
+
+/-- **(M5)** a square matrix killing a vector with a unit entry has determinant zero -/
+lemma det_eq_zero_of_mulVec {n : ℕ} (A : Matrix (Fin n) (Fin n) R) (v : Fin n → R) (i₀ : Fin n)
+    (hv : IsUnit (v i₀)) (h : A.mulVec v = 0) : A.det = 0 := by
+  have h1 : (A.adjugate * A).mulVec v = 0 := by rw [← Matrix.mulVec_mulVec, h, Matrix.mulVec_zero]
+  rw [Matrix.adjugate_mul, Matrix.smul_mulVec, Matrix.one_mulVec] at h1
+  have := congrFun h1 i₀
+  simp only [Pi.smul_apply, smul_eq_mul, Pi.zero_apply] at this
+  exact (hv.mul_left_eq_zero).mp this
+
+/-- **(M4)** rows annihilated by `η` give `b_i η_l = b_l η_i` -/
+lemma mv_cross (x : Fin 3 → Fin 4 → R) (η : Fin 4 → R) (hη : IsUnit (η 0))
+    (hx : ∀ i, ∑ l, x i l * η l = 0) (i l : Fin 4) : mv x i * η l = mv x l * η i := by
+  set y : Fin 4 → R := Pi.single i (η l) - Pi.single l (η i)
+  have hA : (Matrix.of (Fin.cons y x : Fin 4 → Fin 4 → R)).mulVec η = 0 := by
+    funext r
+    refine Fin.cases ?_ (fun r' => ?_) r
+    · simp only [Matrix.mulVec, Matrix.of_apply, Fin.cons_zero, dotProduct, Pi.zero_apply, y,
+        Pi.sub_apply, sub_mul, Finset.sum_sub_distrib]
+      simp [Pi.single_apply, mul_comm]
+    · simp only [Matrix.mulVec, Matrix.of_apply, Fin.cons_succ, dotProduct, Pi.zero_apply]
+      exact hx r'
+  have h0 := det_eq_zero_of_mulVec _ η 0 hη hA
+  rw [det_cons_eq] at h0
+  simp only [y, Pi.sub_apply, sub_mul, Finset.sum_sub_distrib] at h0
+  simp only [Pi.single_apply, ite_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ,
+    if_true] at h0
+  linear_combination h0
+
+end Minors
+
+/-- **(M2)** `|b_k| ≤ 6A³` for entries bounded by `A` -/
+lemma abs_mv_le (x : Fin 3 → Fin 4 → ℤ) (A : ℤ) (hA : ∀ i l, |x i l| ≤ A) (k : Fin 4) :
+    |mv x k| ≤ 6 * A ^ 3 := by
+  unfold mv
+  rw [abs_mul, abs_pow, abs_neg, abs_one, one_pow, one_mul]
+  set N := (Matrix.of x).submatrix id k.succAbove
+  have hN : ∀ i l, |N i l| ≤ A := fun i l => hA i (k.succAbove l)
+  have hA0 : 0 ≤ A := le_trans (abs_nonneg _) (hA 0 0)
+  rw [Matrix.det_apply]
+  calc |∑ σ : Equiv.Perm (Fin 3), Equiv.Perm.sign σ • ∏ i, N (σ i) i|
+      ≤ ∑ σ : Equiv.Perm (Fin 3), |Equiv.Perm.sign σ • ∏ i, N (σ i) i| :=
+        Finset.abs_sum_le_sum_abs _ _
+    _ ≤ ∑ _σ : Equiv.Perm (Fin 3), A ^ 3 := by
+        refine Finset.sum_le_sum fun σ _ => ?_
+        rw [Units.smul_def, zsmul_eq_mul, abs_mul]
+        have h1 : |((Equiv.Perm.sign σ : ℤˣ) : ℤ)| = 1 := by
+          rcases Int.units_eq_one_or (Equiv.Perm.sign σ) with h | h <;> simp [h]
+        rw [Int.cast_id, h1, one_mul, Finset.abs_prod]
+        calc ∏ i, |N (σ i) i| ≤ ∏ _i : Fin 3, A :=
+              Finset.prod_le_prod₀ (fun i _ => abs_nonneg _) (fun i _ => hN _ _)
+          _ = A ^ 3 := by simp
+    _ = 6 * A ^ 3 := by
+        rw [Finset.sum_const, Finset.card_univ, Fintype.card_perm, Fintype.card_fin]
+        simp [Nat.factorial]
+
+/-- **(M3)** three independent rows have a nonzero maximal minor -/
+lemma exists_mv_ne_zero (x : Fin 3 → Fin 4 → ℤ)
+    (hx : LinearIndependent ℚ (fun i => fun l => (x i l : ℚ))) : ∃ k, mv x k ≠ 0 := by
+  set xq : Fin 3 → Fin 4 → ℚ := fun i => fun l => (x i l : ℚ)
+  have hspan : Submodule.span ℚ (Set.range xq) ≠ ⊤ := by
+    intro htop
+    have h1 := finrank_range_le_card (R := ℚ) xq
+    unfold Set.finrank at h1
+    rw [htop, finrank_top, Module.finrank_fin_fun, Fintype.card_fin] at h1
+    omega
+  have hk : ∃ k : Fin 4, (Pi.single k 1 : Fin 4 → ℚ) ∉ Submodule.span ℚ (Set.range xq) := by
+    by_contra hall
+    push Not at hall
+    apply hspan
+    rw [eq_top_iff, ← (Pi.basisFun ℚ (Fin 4)).span_eq, Submodule.span_le]
+    rintro _ ⟨k, rfl⟩
+    simpa using hall k
+  obtain ⟨k, hk⟩ := hk
+  refine ⟨k, fun h0 => ?_⟩
+  have hind : LinearIndependent ℚ (Fin.cons (Pi.single k 1) xq : Fin 4 → Fin 4 → ℚ) :=
+    hx.finCons hk
+  have hunit : IsUnit (Matrix.of (Fin.cons (Pi.single k 1) xq : Fin 4 → Fin 4 → ℚ)) :=
+    Matrix.linearIndependent_row_iff_isUnit.mp hind
+  have hdet := (Matrix.isUnit_iff_isUnit_det _).mp hunit
+  rw [det_cons_eq] at hdet
+  simp only [Pi.single_apply, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ,
+    if_true] at hdet
+  have : mv xq k = ((mv x k : ℤ) : ℚ) := (mv_map (Int.castRingHom ℚ) x k).symm
+  rw [this, h0, Int.cast_zero] at hdet
+  exact not_isUnit_zero hdet
+
+/-- the solutions of `Σ η_k n_k ≡ 0 (q)` with `n ∈ idx⁴` -/
+noncomputable def Sol (β : ℝ) (η : Fin 4 → (ZMod (p ^ j))ˣ) : Finset (Fin 4 → ℕ) :=
+  (Fintype.piFinset (fun _ => idx p (Zpar p β))).filter
+    (fun n => ∑ k, (η k : ZMod (p ^ j)) * (n k : ZMod (p ^ j)) = 0)
+
+/-- the rational vector of `n` -/
+def toQ (n : Fin 4 → ℕ) : Fin 4 → ℚ := fun k => (n k : ℚ)
+
+/-- three linearly independent solutions -/
+def D3 (β : ℝ) (η : Fin 4 → (ZMod (p ^ j))ˣ) : Prop :=
+  ∃ n₁ ∈ Sol p j β η, ∃ n₂ ∈ Sol p j β η, ∃ n₃ ∈ Sol p j β η,
+    LinearIndependent ℚ ![toQ n₁, toQ n₂, toQ n₃]
+
+lemma mem_Sol {β : ℝ} {η : Fin 4 → (ZMod (p ^ j))ˣ} {n : Fin 4 → ℕ} :
+    n ∈ Sol p j β η ↔ (∀ k, n k ∈ idx p (Zpar p β)) ∧
+      ∑ k, (η k : ZMod (p ^ j)) * (n k : ZMod (p ^ j)) = 0 := by
+  simp [Sol, Fintype.mem_piFinset]
+
+lemma Sol_bound {β : ℝ} {η : Fin 4 → (ZMod (p ^ j))ˣ} {n : Fin 4 → ℕ} (hn : n ∈ Sol p j β η)
+    (k : Fin 4) : 1 ≤ n k ∧ n k ≤ ⌊Zpar p β⌋₊ := by
+  have := ((mem_Sol p j).mp hn).1 k
+  simp only [idx, Finset.mem_filter, Finset.mem_Icc] at this
+  exact this.1
+
+/-- the residues counted by `R₀` -/
+noncomputable def R0set (β : ℝ) : Finset (ZMod (p ^ (j / 2)))ˣ :=
+  Finset.univ.filter (fun η => η ∈ Delta p (j / 2) ∧ HasRepOfHeight p (j / 2) η (6 * Zpar p β ^ 3))
+
+lemma card_R0set (β : ℝ) : (R0set p j β).card = R0 p j β := rfl
+
+/-- **(D3)** three independent solutions: every `η_l/η_0` has a representative of height
+`≤ 6Z³` modulo `Q` -/
+lemma D3_rep (β : ℝ) (η : Fin 4 → (ZMod (p ^ j))ˣ) (hD : D3 p j β η)
+    (hsize : 6 * Zpar p β ^ 3 < (p : ℝ) ^ (j - j / 2)) (l : Fin 4) :
+    HasRepOfHeight p (j / 2) (red p j (η l * (η 0)⁻¹)) (6 * Zpar p β ^ 3) := by
+  obtain ⟨n₁, h₁, n₂, h₂, n₃, h₃, hind⟩ := hD
+  set nn : Fin 3 → Fin 4 → ℕ := ![n₁, n₂, n₃]
+  have hsol : ∀ i, nn i ∈ Sol p j β η := by
+    intro i; fin_cases i <;> assumption
+  set x : Fin 3 → Fin 4 → ℤ := fun i l => (nn i l : ℤ)
+  have hxq : (fun i => fun l => (x i l : ℚ)) = ![toQ n₁, toQ n₂, toQ n₃] := by
+    funext i l; fin_cases i <;> simp [x, nn, toQ]
+  obtain ⟨k0, hk0⟩ := exists_mv_ne_zero x (by rw [hxq]; exact hind)
+  set Zf : ℤ := ((⌊Zpar p β⌋₊ : ℕ) : ℤ)
+  have hZf : (Zf : ℝ) ≤ Zpar p β := by
+    simp only [Zf, Int.cast_natCast]; exact Nat.floor_le (Real.exp_pos _).le
+  have hxA : ∀ i l, |x i l| ≤ Zf := by
+    intro i l
+    have := (Sol_bound p j (hsol i) l).2
+    simp only [x, Zf, abs_of_nonneg (Int.natCast_nonneg _)]
+    exact_mod_cast this
+  have hmvb : ∀ k, |((mv x k : ℤ) : ℝ)| ≤ 6 * Zpar p β ^ 3 := by
+    intro k
+    have h := abs_mv_le x Zf hxA k
+    have h' : |((mv x k : ℤ) : ℝ)| ≤ 6 * (Zf : ℝ) ^ 3 := by exact_mod_cast h
+    have hZ0 : (0 : ℝ) ≤ Zf := by positivity
+    calc |((mv x k : ℤ) : ℝ)| ≤ 6 * (Zf : ℝ) ^ 3 := h'
+      _ ≤ 6 * Zpar p β ^ 3 := by gcongr
+  -- the congruences modulo `q`
+  set xz : Fin 3 → Fin 4 → ZMod (p ^ j) := fun i l => ((x i l : ℤ) : ZMod (p ^ j))
+  have hrows : ∀ i, ∑ l, xz i l * (η l : ZMod (p ^ j)) = 0 := by
+    intro i
+    have := ((mem_Sol p j).mp (hsol i)).2
+    simp only [xz, x, Int.cast_natCast]
+    rw [← this]; exact Finset.sum_congr rfl fun l _ => mul_comm _ _
+  have hcross : ∀ a b : Fin 4, ((mv x a : ℤ) : ZMod (p ^ j)) * η b = ((mv x b : ℤ) : ZMod (p ^ j)) * η a := by
+    intro a b
+    have := mv_cross xz (fun l => (η l : ZMod (p ^ j))) (η 0).isUnit hrows a b
+    have e : ∀ c, ((mv x c : ℤ) : ZMod (p ^ j)) = mv xz c := fun c =>
+      mv_map (Int.castRingHom (ZMod (p ^ j))) x c
+    rw [e, e]; exact this
+  have hq : 6 * Zpar p β ^ 3 < (p : ℝ) ^ j := by
+    refine lt_of_lt_of_le hsize (pow_le_pow_right₀ (by exact_mod_cast (Fact.out : p.Prime).one_lt.le)
+      (Nat.sub_le _ _))
+  -- all minors are nonzero
+  have hall : ∀ k, mv x k ≠ 0 := by
+    intro k hk
+    apply hk0
+    have h1 := hcross k0 k
+    rw [hk, Int.cast_zero, zero_mul] at h1
+    have h2 : ((mv x k0 : ℤ) : ZMod (p ^ j)) = 0 := by
+      exact (η k).isUnit.mul_left_eq_zero.mp h1
+    rw [ZMod.intCast_zmod_eq_zero_iff_dvd] at h2
+    by_contra hne
+    have := Int.le_of_dvd (abs_pos.mpr hne) ((dvd_abs _ _).mpr h2)
+    have h3 : ((p ^ j : ℕ) : ℝ) ≤ |((mv x k0 : ℤ) : ℝ)| := by
+      rw [← Int.cast_abs]; exact_mod_cast this
+    push_cast at h3
+    linarith [hmvb k0]
+  exact ratio_rep p j (η l) (η 0) (mv x 0) (mv x l) (hall 0) (hall l) _ (hmvb 0) (hmvb l) hsize
+    (hcross 0 l)
+
+/-- **(D3 count)** at most `(p-1) R₀³` tuples have three independent solutions -/
+lemma D3_count (β : ℝ) (hj : 2 ≤ j) (hsize : 6 * Zpar p β ^ 3 < (p : ℝ) ^ (j - j / 2)) :
+    (((T4 p j).filter (D3 p j β)).card : ℝ) ≤ ((p : ℝ) - 1) * (R0 p j β : ℝ) ^ 3 := by
+  have hΔ : ∀ η ∈ T4 p j, ∀ k, η k ∈ Delta p j := fun η hη k => by
+    have := Fintype.mem_piFinset.mp hη k; simpa [Ds] using this
+  set φ : (Fin 4 → (ZMod (p ^ j))ˣ) → (ZMod (p ^ j))ˣ × ((ZMod (p ^ (j / 2)))ˣ ×
+      ((ZMod (p ^ (j / 2)))ˣ × (ZMod (p ^ (j / 2)))ˣ)) := fun η =>
+    (η 0, red p j (η 1 * (η 0)⁻¹), red p j (η 2 * (η 0)⁻¹), red p j (η 3 * (η 0)⁻¹))
+  have hcard := Finset.card_le_card_of_injOn (s := (T4 p j).filter (D3 p j β))
+    (t := Ds p j ×ˢ (R0set p j β ×ˢ (R0set p j β ×ˢ R0set p j β))) φ ?_ ?_
+  · rw [Finset.card_product, Finset.card_product, Finset.card_product, card_R0set] at hcard
+    have h1 : (((T4 p j).filter (D3 p j β)).card : ℝ) ≤
+        ((Ds p j).card : ℝ) * ((R0 p j β : ℝ) * ((R0 p j β : ℝ) * (R0 p j β : ℝ))) := by
+      exact_mod_cast hcard
+    rw [card_Ds p j (by omega)] at h1
+    calc _ ≤ _ := h1
+      _ = _ := by ring
+  · intro η hη
+    obtain ⟨hT, hD⟩ := Finset.mem_filter.mp hη
+    have hmem : ∀ l : Fin 4, red p j (η l * (η 0)⁻¹) ∈ R0set p j β := fun l =>
+      Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+        red_mem p j _ (mul_mem (hΔ η hT l) (inv_mem (hΔ η hT 0))), D3_rep p j β η hD hsize l⟩
+    exact Finset.mem_product.mpr ⟨Fintype.mem_piFinset.mp hT 0, Finset.mem_product.mpr
+      ⟨hmem 1, Finset.mem_product.mpr ⟨hmem 2, hmem 3⟩⟩⟩
+  · intro η hη η' hη' he
+    obtain ⟨hT, -⟩ := Finset.mem_filter.mp hη
+    obtain ⟨hT', -⟩ := Finset.mem_filter.mp hη'
+    simp only [φ, Prod.mk.injEq] at he
+    obtain ⟨h0, h1, h2, h3⟩ := he
+    have key : ∀ l : Fin 4, red p j (η l * (η 0)⁻¹) = red p j (η' l * (η' 0)⁻¹) → η l = η' l := by
+      intro l hl
+      have := red_injOn p j hj (mul_mem (hΔ η hT l) (inv_mem (hΔ η hT 0)))
+        (mul_mem (hΔ η' hT' l) (inv_mem (hΔ η' hT' 0))) hl
+      rw [h0] at this
+      exact mul_right_cancel this
+    funext k
+    fin_cases k
+    · exact h0
+    · exact key 1 h1
+    · exact key 2 h2
+    · exact key 3 h3
+
+/-- the gcd of the coordinates -/
+def gcd4 (n : Fin 4 → ℕ) : ℕ := Finset.univ.gcd n
+
+/-- on a line through `0`, the gcd of the coordinates determines the point -/
+lemma gcd4_injOn {S : Finset (Fin 4 → ℕ)} (hpos : ∀ n ∈ S, ∀ k, 1 ≤ n k)
+    (hprop : ∀ n ∈ S, ∀ m ∈ S, ∀ a b : Fin 4, n a * m b = n b * m a) :
+    Set.InjOn gcd4 (S : Set (Fin 4 → ℕ)) := by
+  intro n hn m hm hg
+  rw [Finset.mem_coe] at hn hm
+  have key : n 0 * gcd4 m = gcd4 n * m 0 := by
+    unfold gcd4
+    rw [← normalize_eq (n 0), ← Finset.gcd_mul_left, ← normalize_eq (m 0), ← Finset.gcd_mul_right]
+    congr 1; funext k
+    exact hprop n hn m hm 0 k
+  have hg0 : 0 < gcd4 n := by
+    unfold gcd4
+    rw [Nat.pos_iff_ne_zero, Ne, Finset.gcd_eq_zero_iff]
+    intro h; have := h 0 (Finset.mem_univ _); have := hpos n hn 0; omega
+  rw [hg] at key hg0
+  have h0 : n 0 = m 0 := by
+    have := key; rw [mul_comm (gcd4 m)] at this
+    exact Nat.eq_of_mul_eq_mul_right hg0 this
+  funext k
+  have h1 := hprop n hn m hm k 0
+  rw [h0] at h1
+  have hm0 := hpos m hm 0
+  have : n k * m 0 = m k * m 0 := by rw [h1]; ring
+  exact Nat.eq_of_mul_eq_mul_right hm0 this
+
+lemma gcd4_le (n : Fin 4 → ℕ) (k : Fin 4) (hn : 1 ≤ n k) : gcd4 n ≤ n k :=
+  Nat.le_of_dvd hn (Finset.gcd_dvd (Finset.mem_univ k))
+
+lemma one_le_gcd4 (n : Fin 4 → ℕ) (hn : 1 ≤ n 0) : 1 ≤ gcd4 n := by
+  unfold gcd4
+  rw [Nat.one_le_iff_ne_zero, Ne, Finset.gcd_eq_zero_iff]
+  intro h; have := h 0 (Finset.mem_univ _); omega
+
+/-- the constant `Σ_{t ≥ 1} t^{-9/8}` -/
+noncomputable def zeta98 : ℝ := ∑' t : ℕ, (t : ℝ) ^ (-(9 / 8 : ℝ))
+
+lemma summable98 : Summable (fun t : ℕ => (t : ℝ) ^ (-(9 / 8 : ℝ))) :=
+  Real.summable_nat_rpow.mpr (by norm_num)
+
+/-- **(line bound)** pairwise proportional positive points with weights
+`g(n) ≤ C ∏ n_k^{-3/8}`, vanishing unless `n_0 > Y'`, have total weight `≤ C ζ(9/8) Y'^{-3/8}` -/
+lemma line_sum (S : Finset (Fin 4 → ℕ)) (hpos : ∀ n ∈ S, ∀ k, 1 ≤ n k)
+    (hprop : ∀ n ∈ S, ∀ m ∈ S, ∀ a b : Fin 4, n a * m b = n b * m a)
+    (g : (Fin 4 → ℕ) → ℝ) (C Y' : ℝ) (hY' : 0 < Y') (hC : 0 ≤ C)
+    (hg : ∀ n ∈ S, g n ≤ C * ∏ k, ((n k : ℝ)) ^ (-(3 / 8 : ℝ)))
+    (hg0 : ∀ n ∈ S, (n 0 : ℝ) ≤ Y' → g n ≤ 0) :
+    ∑ n ∈ S, g n ≤ C * zeta98 * Y' ^ (-(3 / 8 : ℝ)) := by
+  have hpt : ∀ n ∈ S, g n ≤ C * Y' ^ (-(3 / 8 : ℝ)) * (gcd4 n : ℝ) ^ (-(9 / 8 : ℝ)) := by
+    intro n hn
+    have hG1 : (1 : ℝ) ≤ gcd4 n := by exact_mod_cast one_le_gcd4 n (hpos n hn 0)
+    by_cases hY : (n 0 : ℝ) ≤ Y'
+    · exact (hg0 n hn hY).trans (by positivity)
+    push Not at hY
+    refine (hg n hn).trans ?_
+    rw [Fin.prod_univ_four, show C * Y' ^ (-(3 / 8 : ℝ)) * (gcd4 n : ℝ) ^ (-(9 / 8 : ℝ)) =
+      C * (Y' ^ (-(3 / 8 : ℝ)) * (gcd4 n : ℝ) ^ (-(9 / 8 : ℝ))) by ring]
+    refine mul_le_mul_of_nonneg_left ?_ hC
+    have hk : ∀ k : Fin 4, ((n k : ℝ)) ^ (-(3 / 8 : ℝ)) ≤ (gcd4 n : ℝ) ^ (-(3 / 8 : ℝ)) := by
+      intro k
+      exact Real.rpow_le_rpow_of_nonpos (by linarith) (by exact_mod_cast gcd4_le n k (hpos n hn k))
+        (by norm_num)
+    have h0 : ((n 0 : ℝ)) ^ (-(3 / 8 : ℝ)) ≤ Y' ^ (-(3 / 8 : ℝ)) :=
+      Real.rpow_le_rpow_of_nonpos hY' hY.le (by norm_num)
+    have hpos' : ∀ k : Fin 4, 0 ≤ ((n k : ℝ)) ^ (-(3 / 8 : ℝ)) := fun k => by positivity
+    have e : (gcd4 n : ℝ) ^ (-(9 / 8 : ℝ)) = (gcd4 n : ℝ) ^ (-(3 / 8 : ℝ)) *
+        (gcd4 n : ℝ) ^ (-(3 / 8 : ℝ)) * (gcd4 n : ℝ) ^ (-(3 / 8 : ℝ)) := by
+      rw [← Real.rpow_add (by linarith), ← Real.rpow_add (by linarith)]; norm_num
+    rw [e]
+    calc ((n 0 : ℝ)) ^ (-(3 / 8 : ℝ)) * ((n 1 : ℝ)) ^ (-(3 / 8 : ℝ)) *
+          ((n 2 : ℝ)) ^ (-(3 / 8 : ℝ)) * ((n 3 : ℝ)) ^ (-(3 / 8 : ℝ))
+        ≤ Y' ^ (-(3 / 8 : ℝ)) * (gcd4 n : ℝ) ^ (-(3 / 8 : ℝ)) * (gcd4 n : ℝ) ^ (-(3 / 8 : ℝ)) *
+          (gcd4 n : ℝ) ^ (-(3 / 8 : ℝ)) :=
+          mul_le_mul (mul_le_mul (mul_le_mul h0 (hk 1) (hpos' 1) (by positivity)) (hk 2) (hpos' 2)
+            (by positivity)) (hk 3) (hpos' 3) (by positivity)
+      _ = _ := by ring
+  calc ∑ n ∈ S, g n ≤ ∑ n ∈ S, C * Y' ^ (-(3 / 8 : ℝ)) * (gcd4 n : ℝ) ^ (-(9 / 8 : ℝ)) :=
+        Finset.sum_le_sum hpt
+    _ = C * Y' ^ (-(3 / 8 : ℝ)) * ∑ t ∈ S.image gcd4, (t : ℝ) ^ (-(9 / 8 : ℝ)) := by
+        rw [← Finset.mul_sum, Finset.sum_image (fun a ha b hb h => gcd4_injOn hpos hprop ha hb h)]
+    _ ≤ C * Y' ^ (-(3 / 8 : ℝ)) * zeta98 := by
+        refine mul_le_mul_of_nonneg_left ?_ (by positivity)
+        exact summable98.sum_le_tsum _ (fun t _ => by positivity)
+    _ = _ := by ring
+
+open LatAux in
+/-- a subgroup of `ℤ²` with an integral basis `(u, w)` has index `|det(u, w)|` -/
+lemma index_of_pair (Λ : AddSubgroup (ℤ × ℤ)) (u w : ℤ × ℤ) (hu : u ∈ Λ) (hw : w ∈ Λ)
+    (hd : det2 u w ≠ 0) (hspan : ∀ x ∈ Λ, ∃ a b : ℤ, x = a • u + b • w) :
+    Λ.index = (det2 u w).natAbs := by
+  let u' : Λ := ⟨u, hu⟩
+  let w' : Λ := ⟨w, hw⟩
+  have hu0 : u ≠ 0 := by rintro rfl; simp [det2] at hd
+  have hli : LinearIndependent ℤ ![u', w'] := by
+    rw [LinearIndependent.pair_iff]
+    intro s t hst
+    have h1 : s • u + t • w = 0 := by
+      have := congrArg Subtype.val hst; simpa [u', w'] using this
+    have h2 := congrArg (det2 u) h1
+    rw [det2_add, det2_zsmul, det2_zsmul, det2_self] at h2
+    simp only [mul_zero, zero_add, det2, Prod.fst_zero, Prod.snd_zero, sub_self] at h2
+    have ht : t = 0 := by
+      rcases mul_eq_zero.mp h2 with h | h
+      · exact h
+      · exact absurd h hd
+    subst ht
+    rw [zero_smul, add_zero] at h1
+    exact ⟨(smul_eq_zero.mp h1).resolve_right hu0, rfl⟩
+  have hsp : ⊤ ≤ Submodule.span ℤ (Set.range ![u', w']) := by
+    rintro ⟨x, hx⟩ -
+    obtain ⟨a, b, hab⟩ := hspan x hx
+    have hxe : (⟨x, hx⟩ : Λ) = a • u' + b • w' := by
+      apply Subtype.ext
+      simp only [u', w', AddSubgroup.coe_add, AddSubgroup.coe_zsmul]; exact hab
+    rw [hxe]
+    exact Submodule.add_mem _ (Submodule.smul_mem _ _ (Submodule.subset_span ⟨0, rfl⟩))
+      (Submodule.smul_mem _ _ (Submodule.subset_span ⟨1, rfl⟩))
+  let bN : Module.Basis (Fin 2) ℤ Λ := Module.Basis.mk hli hsp
+  have hidx := AddSubgroup.index_eq_natAbs_det (Module.Basis.finTwoProd ℤ) Λ bN
+  have hdet : (Module.Basis.finTwoProd ℤ).det (fun i => (bN i : ℤ × ℤ)) = det2 u w := by
+    rw [Module.Basis.det_apply, Matrix.det_fin_two]
+    simp [bN, u', w', Module.Basis.toMatrix_apply, det2]
+    ring
+  rw [hdet] at hidx
+  exact hidx
+
+/-- the integer vector of `n` -/
+def toZ (n : Fin 4 → ℕ) : Fin 4 → ℤ := fun k => (n k : ℤ)
+
+/-- a pair `(r₁, r₂)` satisfying the congruence and generating every solution over `ℤ` -/
+def PB (β : ℝ) (η : Fin 4 → (ZMod (p ^ j))ˣ) (r1 r2 : Fin 4 → ℤ) : Prop :=
+  (∑ k, (η k : ZMod (p ^ j)) * (r1 k : ZMod (p ^ j)) = 0) ∧
+    (∑ k, (η k : ZMod (p ^ j)) * (r2 k : ZMod (p ^ j)) = 0) ∧
+      ∀ x ∈ Sol p j β η, ∃ a b : ℤ, toZ x = a • r1 + b • r2
+
+lemma pair_indep (n m : Fin 4 → ℕ) (i0 l0 : Fin 4)
+    (hdet : (n i0 : ℤ) * m l0 - n l0 * m i0 ≠ 0) : LinearIndependent ℚ ![toQ n, toQ m] := by
+  rw [LinearIndependent.pair_iff]
+  intro s t hst
+  have h1 := congrFun hst i0
+  have h2 := congrFun hst l0
+  simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, toQ, Pi.zero_apply] at h1 h2
+  have hd : ((n i0 : ℚ) * m l0 - n l0 * m i0) ≠ 0 := by exact_mod_cast hdet
+  constructor
+  · have : s * ((n i0 : ℚ) * m l0 - n l0 * m i0) = 0 := by linear_combination (m l0 : ℚ) * h1 - (m i0 : ℚ) * h2
+    exact (mul_eq_zero.mp this).resolve_right hd
+  · have : t * ((n i0 : ℚ) * m l0 - n l0 * m i0) = 0 := by linear_combination (n i0 : ℚ) * h2 - (n l0 : ℚ) * h1
+    exact (mul_eq_zero.mp this).resolve_right hd
+
+lemma mem_span_of_not_D3 {β : ℝ} {η : Fin 4 → (ZMod (p ^ j))ˣ} (hD3 : ¬ D3 p j β η)
+    {n m : Fin 4 → ℕ} (hn : n ∈ Sol p j β η) (hm : m ∈ Sol p j β η)
+    (hind : LinearIndependent ℚ ![toQ n, toQ m]) {x : Fin 4 → ℕ} (hx : x ∈ Sol p j β η) :
+    toQ x ∈ Submodule.span ℚ (Set.range ![toQ n, toQ m]) := by
+  by_contra h
+  exact hD3 ⟨x, hx, n, hn, m, hm, hind.finCons h⟩
+
+/-- **(plane basis)** without three independent solutions, two non-proportional solutions give a
+pair `(r₁, r₂)` with property `PB` -/
+lemma exists_PB (β : ℝ) (η : Fin 4 → (ZMod (p ^ j))ˣ) (hD3 : ¬ D3 p j β η)
+    {n m : Fin 4 → ℕ} (hn : n ∈ Sol p j β η) (hm : m ∈ Sol p j β η) (i0 l0 : Fin 4)
+    (hdet : (n i0 : ℤ) * m l0 - n l0 * m i0 ≠ 0) : ∃ r1 r2 : Fin 4 → ℤ, PB p j β η r1 r2 := by
+  have hind := pair_indep n m i0 l0 hdet
+  set V := Submodule.span ℚ (Set.range ![toQ n, toQ m])
+  have hsolV : ∀ x ∈ Sol p j β η, toQ x ∈ V := fun x hx =>
+    mem_span_of_not_D3 p j hD3 hn hm hind hx
+  set L := AddSubgroup.closure (toZ '' (Sol p j β η : Set (Fin 4 → ℕ)))
+  have hL : ∀ z ∈ L, (fun k => (z k : ℚ)) ∈ V ∧
+      ∑ k, (η k : ZMod (p ^ j)) * (z k : ZMod (p ^ j)) = 0 := by
+    intro z hz
+    induction hz using AddSubgroup.closure_induction with
+    | mem x hx =>
+      obtain ⟨y, hy, rfl⟩ := hx
+      refine ⟨?_, ?_⟩
+      · have := hsolV y hy
+        convert this using 1
+        funext k; simp [toQ, toZ]
+      · have := ((mem_Sol p j).mp hy).2
+        simpa [toZ] using this
+    | zero =>
+      refine ⟨?_, by simp⟩
+      convert V.zero_mem using 1
+    | add x y _ _ hx hy =>
+      refine ⟨?_, ?_⟩
+      · have := V.add_mem hx.1 hy.1
+        convert this using 1
+        funext k; simp
+      · simp only [Pi.add_apply, Int.cast_add, mul_add, Finset.sum_add_distrib, hx.2, hy.2,
+          add_zero]
+    | neg x _ hx =>
+      refine ⟨?_, ?_⟩
+      · have := V.neg_mem hx.1
+        convert this using 1
+        funext k; simp
+      · simp only [Pi.neg_apply, Int.cast_neg, mul_neg, Finset.sum_neg_distrib, hx.2, neg_zero]
+  set π0 : (Fin 4 → ℤ) →+ ℤ × ℤ :=
+    { toFun := fun z => (z i0, z l0), map_zero' := rfl, map_add' := fun _ _ => rfl }
+  have hinj : ∀ z ∈ L, π0 z = 0 → z = 0 := by
+    intro z hz h0
+    obtain ⟨c, hc⟩ := (Submodule.mem_span_range_iff_exists_fun ℚ).mp (hL z hz).1
+    rw [Fin.sum_univ_two] at hc
+    have e1 := congrFun hc i0
+    have e2 := congrFun hc l0
+    have z1 : z i0 = 0 := congrArg Prod.fst h0
+    have z2 : z l0 = 0 := congrArg Prod.snd h0
+    simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, Matrix.cons_val_zero,
+      Matrix.cons_val_one, Matrix.head_cons, toQ, z1, z2, Int.cast_zero] at e1 e2
+    have hd : ((n i0 : ℚ) * m l0 - n l0 * m i0) ≠ 0 := by exact_mod_cast hdet
+    have hc0 : c 0 = 0 := by
+      have : c 0 * ((n i0 : ℚ) * m l0 - n l0 * m i0) = 0 := by
+        linear_combination (m l0 : ℚ) * e1 - (m i0 : ℚ) * e2
+      exact (mul_eq_zero.mp this).resolve_right hd
+    have hc1 : c 1 = 0 := by
+      have : c 1 * ((n i0 : ℚ) * m l0 - n l0 * m i0) = 0 := by
+        linear_combination (n i0 : ℚ) * e2 - (n l0 : ℚ) * e1
+      exact (mul_eq_zero.mp this).resolve_right hd
+    rw [hc0, hc1, zero_smul, zero_smul, add_zero] at hc
+    funext k
+    have := congrFun hc k
+    simp only [Pi.zero_apply] at this
+    exact_mod_cast this.symm
+  set Λ0 := L.map π0
+  have hnL : toZ n ∈ L := AddSubgroup.subset_closure ⟨n, hn, rfl⟩
+  have hmL : toZ m ∈ L := AddSubgroup.subset_closure ⟨m, hm, rfl⟩
+  have hdet2 : LatAux.det2 (π0 (toZ n)) (π0 (toZ m)) ≠ 0 := by
+    simpa [LatAux.det2, π0, toZ] using hdet
+  have hfin : Λ0.FiniteIndex := by
+    set K := AddSubgroup.zmultiples (π0 (toZ n)) ⊔ AddSubgroup.zmultiples (π0 (toZ m))
+    have hK : K.index = (LatAux.det2 (π0 (toZ n)) (π0 (toZ m))).natAbs := by
+      refine index_of_pair K _ _ (AddSubgroup.mem_sup_left (AddSubgroup.mem_zmultiples _))
+        (AddSubgroup.mem_sup_right (AddSubgroup.mem_zmultiples _)) hdet2 fun x hx => ?_
+      obtain ⟨y, hy, z, hz, rfl⟩ := AddSubgroup.mem_sup.mp hx
+      obtain ⟨a, rfl⟩ := AddSubgroup.mem_zmultiples_iff.mp hy
+      obtain ⟨b, rfl⟩ := AddSubgroup.mem_zmultiples_iff.mp hz
+      exact ⟨a, b, rfl⟩
+    have hKle : K ≤ Λ0 := sup_le
+      (AddSubgroup.zmultiples_le_of_mem (AddSubgroup.mem_map_of_mem π0 hnL))
+      (AddSubgroup.zmultiples_le_of_mem (AddSubgroup.mem_map_of_mem π0 hmL))
+    refine ⟨fun h0 => ?_⟩
+    have := AddSubgroup.index_dvd_of_le hKle
+    rw [h0, zero_dvd_iff, hK] at this
+    exact hdet2 (Int.natAbs_eq_zero.mp this)
+  obtain ⟨v, hv, hv0, hmin⟩ := LatAux.exists_shortest Λ0
+  have hprim := LatAux.shortest_prim Λ0 hv hv0 hmin
+  obtain ⟨-, w, hw, hvw⟩ := LatAux.line_structure Λ0 hv0 hv hprim
+  obtain ⟨r1, hr1, hr1v⟩ := AddSubgroup.mem_map.mp hv
+  obtain ⟨r2, hr2, hr2w⟩ := AddSubgroup.mem_map.mp hw
+  refine ⟨r1, r2, (hL r1 hr1).2, (hL r2 hr2).2, fun x hx => ?_⟩
+  have hxL : toZ x ∈ L := AddSubgroup.subset_closure ⟨x, hx, rfl⟩
+  obtain ⟨a, b, hab⟩ := LatAux.repr_of_mem Λ0 hv hw hv0 hprim hvw
+    (AddSubgroup.mem_map_of_mem π0 hxL)
+  refine ⟨a, b, ?_⟩
+  have hz : toZ x - (a • r1 + b • r2) ∈ L :=
+    L.sub_mem hxL (L.add_mem (L.zsmul_mem hr1 a) (L.zsmul_mem hr2 b))
+  have := hinj _ hz (by rw [map_sub, map_add, map_zsmul, map_zsmul, hr1v, hr2w, hab, sub_self])
+  exact sub_eq_zero.mp this
+
 end MuZero.Up4C
