@@ -57,7 +57,7 @@
  §4: mix ◄── line_bound, tail, afe (dual term), Gauss sums
      lemma2_lower ◄── mix, fourier, spacing, Hölder
         │
- §5: lemma3_span ◄── tame_rank_le_two, height_packing, product formula
+ §5: lemma3_span ◄── tame_rank_le_two, height_packing, product formula (formally: resultants)
      individual ◄── cusp-form sup bound y|f| < ∞, Parseval, Rankin–Selberg
      lemma4_up4 ◄── individual, lemma3_span, lattice_count, tame_rank_le_two
         │
@@ -116,9 +116,8 @@ Points requiring expert verification before Phase 2 (I have **not** established 
 
 ## 6. Lemma 4 (`lemma4_up4`): the formal proof
 
-Status: proved in `Solution.lean` (namespaces `Up4A`–`Up4D`), resting exactly on `individual`,
-`lemma3_span` and `line_bound`. The formal proof follows the manuscript. It rests on the targets `individual`, `lemma3_span` and
-`line_bound`, besides proved ones (`lattice_count`, `tame_rank_le_two`, `height_packing`,
+Status: proved in `Solution.lean` (namespaces `Up4A`–`Up4D`), resting exactly on `individual`
+and `line_bound`. The formal proof follows the manuscript. Besides those two targets it uses proved ones (`lemma3_span`, `lattice_count`, `tame_rank_le_two`, `height_packing`,
 `delta_reduction_bijective`). Two deviations from the written proof, neither changing a statement:
 
 * **Pointwise coefficient bound.** The manuscript uses Ramanujan, `|λ_f(n)| ≤ d(n)`, which neither
@@ -164,7 +163,17 @@ Steps (namespaces `Up4A`, `Up4B`, `Up4C`, then the assembly):
       at most `(p−1)² (C p^{ε/2})²` tuples.
 * **D. Assembly.** `J ≤ C((p−1)R₀³ + p^{2+ε} + p²N₀²) K + p⁴ (2 log Z)⁴ (C Y^{-3/8} + C p^{-500}(1+log 2Z)^{255})`.
 
-## 7. Phase 2 plan for Lemma 3 (`lemma3_span`)
+## 7. Lemma 3 (`lemma3_span`): the formal proof
+
+Status: **proved** in `Solution.lean` (namespaces `L3A`–`L3D`), axiom-clean. It uses only proved
+targets (`height_packing`, `delta_reduction_bijective`, and `tame_rank_le_two` through `card_RB_le`).
+The plan below was carried out as written; no statement changed. Constants: `B' = ⌈B⌉`,
+`k = ⌈2/ε⌉ + 1`, `m = ⌊j/2k⌋`, `E = ⌊j/4kG⌋` with `G = k(9 + 6B') + 6k + 3(1 + 3k + 2kB')`.
+Every size is bounded by an explicit power of `p` (`HP_le`, `hbig_le`). Main lemmas:
+`L3A.abs_det_le_prod_colsum`, `L3A.res_key_real` (resultant step), `L3A.exists_factor`,
+`L3C.height_root`, `L3C.height_beta`, `L3R.rank_le_two`, `L3R.beta_ne_zero`, `L3R.beta_inj`,
+`L3R.card_le_packing`, `L3B.eq_of_prod_eq` (`P ≠ 0`), `L3B.dichotomy`, `L3B.classes`, `L3D.core`.
+
 
 The formal proof follows the manuscript's structure (classes by the direction of `(a, b)`, the
 dichotomy on `k`-fold products, the rank bound, height packing) but replaces the `p`-adic root

@@ -100,7 +100,7 @@ libraries already provide, and a proposed construction or proof strategy. I veri
 ## E. Elementary results (new formalization, no obstruction expected)
 
 - `height_packing`. Northcott lower bound `c(d) > 0` for positive heights in bounded degree: TC `finite_setOf_absMulHeight₁_le` + Kronecker `absLogHeight₁_eq_zero_iff`. Coset counting via `ZMod m` modules.
-- `tame_rank_le_two`, `tail`, `lemma3_span`. Combinatorics plus heights. `lemma3_span` additionally needs roots of polynomials over `\bar ℚ_p` and the product formula: ML `NumberField.prod_abs_eq_one`; TC `absLogHeight₁` API.
+- `tame_rank_le_two`, `tail`, `lemma3_span`. Combinatorics plus heights. All three are now proved. For `lemma3_span` the `p`-adic root and the product formula were replaced by integer resultants (ML `Polynomial.resultant`, `exists_mul_add_mul_eq_C_resultant`, `resultant_ne_zero`), Mahler measures (ML `Polynomial.mahlerMeasure`, TC `log_mahlerMeasure_eq_mul_absLogHeight₁`, `primitiveMinpoly_dvd_iff`) and `AdjoinRoot`; see `Blueprint.md` §7.
 - `lattice_count`. TC `ZLattice.IsShortestPair`, `exists_abs_ncard_smul_inter_vadd_sub_le`; or a direct slicing argument.
 - `spacing`, `delta_reduction_bijective`, `generator_generates_quotient`, `Xchars_facts`, `unitRoot_spec` (ML `hensels_lemma`), `ap_eq_zero_of_dvd` (TC Hasse).
 

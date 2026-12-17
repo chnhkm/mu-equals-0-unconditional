@@ -4786,17 +4786,6 @@ theorem lemma2_lower (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero
 
 /-! ## §5. Counting the contributing quadruples -/
 
-/-- **Lemma 3** (`span`): for fixed `B, ε > 0` and `x ∈ Δ`, there are `O_{B,ε}(p^ε)` elements
-`z ∈ Δ` with `dz ≡ a + bx (mod q)`, `0 < |d| ≤ p^B`, `|a|, |b| ≤ p^B` (under (scale)). -/
-theorem lemma3_span (s c₁ c₂ B ε : ℝ) (hs : 1 / 3 < s ∧ s < 1) (hc : 0 < c₁ ∧ c₁ ≤ c₂)
-    (hB : 0 < B) (hε : 0 < ε) :
-    ∃ C : ℝ, ∃ P₀ : ℕ, ∀ p : ℕ, ∀ [Fact p.Prime], P₀ ≤ p → ∀ j : ℕ, 2 ≤ j →
-      InScale s c₁ c₂ p j → ∀ x ∈ Delta p j,
-        ((Finset.univ.filter (fun z : (ZMod (p ^ j))ˣ => z ∈ Delta p j ∧
-          ∃ a b d : ℤ, (d : ZMod (p ^ j)) * (z : ZMod (p ^ j)) = a + b * (x : ZMod (p ^ j)) ∧ 0 < |d| ∧
-            (|d| : ℝ) ≤ (p : ℝ) ^ B ∧ (|a| : ℝ) ≤ (p : ℝ) ^ B ∧ (|b| : ℝ) ≤ (p : ℝ) ^ B)).card
-          : ℝ) ≤ C * (p : ℝ) ^ ε := by
-  sorry
 
 /-- §5: `R₀`: the number of tame residues modulo `Q = p^{⌊j/2⌋}` admitting a rational
 representative of height `≤ 6Z³`. -/
@@ -7206,6 +7195,1622 @@ lemma cc_rpow_bound {M : ℕ} [NeZero M] (F : Newform M 2) (w : ℝ → ℝ) (hw
         rw [mul_div_assoc, mul_div_assoc, ← Real.rpow_sub hn0]; norm_num; ring
 
 end Up4D
+
+/-! ## Lemma 3 (`span`): proof -/
+
+namespace L3A
+open Polynomial
+
+/-- the column `ℓ¹` bound for integer determinants -/
+lemma abs_det_le_prod_colsum {n : ℕ} (M : Matrix (Fin n) (Fin n) ℤ) :
+    |M.det| ≤ ∏ j, ∑ i, |M i j| := by
+  rw [Matrix.det_apply]
+  calc |∑ σ : Equiv.Perm (Fin n), Equiv.Perm.sign σ • ∏ i, M (σ i) i|
+      ≤ ∑ σ : Equiv.Perm (Fin n), |Equiv.Perm.sign σ • ∏ i, M (σ i) i| :=
+        Finset.abs_sum_le_sum_abs _ _
+    _ = ∑ σ : Equiv.Perm (Fin n), ∏ i, |M (σ i) i| := by
+        refine Finset.sum_congr rfl fun σ _ => ?_
+        rw [Units.smul_def, zsmul_eq_mul, abs_mul, Finset.abs_prod]
+        rcases Int.units_eq_one_or (Equiv.Perm.sign σ) with h | h <;> simp [h]
+    _ ≤ ∑ f : Fin n → Fin n, ∏ i, |M (f i) i| := by
+        have hm : ∑ σ : Equiv.Perm (Fin n), ∏ i, |M (σ i) i| =
+            ∑ f ∈ Finset.univ.map ⟨fun σ : Equiv.Perm (Fin n) => (σ : Fin n → Fin n),
+              DFunLike.coe_injective⟩, ∏ i, |M (f i) i| := by
+          rw [Finset.sum_map]; rfl
+        rw [hm]
+        exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _)
+          (fun _ _ _ => Finset.prod_nonneg fun _ _ => abs_nonneg _)
+    _ = ∏ j, ∑ i, |M i j| := by
+        rw [Finset.prod_univ_sum, Fintype.piFinset_univ]
+
+/-- the resultant is at most the product of the column sums of the Sylvester matrix -/
+lemma abs_resultant_le (f g : ℤ[X]) (m n : ℕ) (Hf Hg : ℤ) (hf : ∀ t, |f.coeff t| ≤ Hf)
+    (hg : ∀ t, |g.coeff t| ≤ Hg) :
+    |f.resultant g m n| ≤ ((n + 1) * Hg) ^ m * ((m + 1) * Hf) ^ n := by
+  have hHf : 0 ≤ Hf := le_trans (abs_nonneg _) (hf 0)
+  have hHg : 0 ≤ Hg := le_trans (abs_nonneg _) (hg 0)
+  unfold resultant
+  refine (abs_det_le_prod_colsum _).trans ?_
+  -- the column sums
+  have hcount : ∀ (a c : ℕ), ((Finset.univ : Finset (Fin (m + n))).filter
+      (fun i : Fin (m + n) => (i : ℕ) ∈ Set.Icc a (a + c))).card ≤ c + 1 := by
+    intro a c
+    calc ((Finset.univ : Finset (Fin (m + n))).filter
+          (fun i : Fin (m + n) => (i : ℕ) ∈ Set.Icc a (a + c))).card
+        ≤ (Finset.Icc a (a + c)).card := by
+          refine Finset.card_le_card_of_injOn (fun i => (i : ℕ)) ?_ ?_
+          · intro i hi
+            simpa using (Finset.mem_filter.mp hi).2
+          · intro i _ i' _ h; exact Fin.ext h
+      _ = c + 1 := by simp; omega
+  have hcol : ∀ (a c : ℕ) (h : ℤ[X]) (H : ℤ), (∀ t, |h.coeff t| ≤ H) → 0 ≤ H →
+      ∑ i : Fin (m + n), |(if (i : ℕ) ∈ Set.Icc a (a + c) then h.coeff (i - a) else 0)| ≤
+        (c + 1) * H := by
+    intro a c h H hH hH0
+    calc ∑ i : Fin (m + n), |(if (i : ℕ) ∈ Set.Icc a (a + c) then h.coeff (i - a) else 0)|
+        ≤ ∑ i : Fin (m + n), (if (i : ℕ) ∈ Set.Icc a (a + c) then H else 0) := by
+          refine Finset.sum_le_sum fun i _ => ?_
+          split_ifs
+          · exact hH _
+          · simp
+      _ = ((Finset.univ : Finset (Fin (m + n))).filter
+            (fun i : Fin (m + n) => (i : ℕ) ∈ Set.Icc a (a + c))).card * H := by
+          rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul]
+      _ ≤ (c + 1) * H := by
+          refine mul_le_mul_of_nonneg_right ?_ hH0
+          exact_mod_cast hcount a c
+  rw [Fin.prod_univ_add]
+  refine mul_le_mul ?_ ?_ (Finset.prod_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => abs_nonneg _)
+    (by positivity)
+  · calc ∏ j : Fin m, ∑ i, |sylvester f g m n i (Fin.castAdd n j)|
+        ≤ ∏ _j : Fin m, ((n + 1 : ℤ) * Hg) := by
+          refine Finset.prod_le_prod₀ (fun _ _ => Finset.sum_nonneg fun _ _ => abs_nonneg _) ?_
+          intro j _
+          simpa [sylvester] using hcol j n g Hg hg hHg
+      _ = _ := by simp
+  · calc ∏ j : Fin n, ∑ i, |sylvester f g m n i (Fin.natAdd m j)|
+        ≤ ∏ _j : Fin n, ((m + 1 : ℤ) * Hf) := by
+          refine Finset.prod_le_prod₀ (fun _ _ => Finset.sum_nonneg fun _ _ => abs_nonneg _) ?_
+          intro j _
+          simpa [sylvester] using hcol j m f Hf hf hHf
+      _ = _ := by simp
+
+/-- the resultant step: an irreducible `F` not dividing `U` over `ℚ` cannot share a large common
+divisor of values with `U` at an integer point. -/
+lemma res_key (F U : ℤ[X]) (hF : Irreducible (F.map (Int.castRingHom ℚ)))
+    (hU : ¬ F.map (Int.castRingHom ℚ) ∣ U.map (Int.castRingHom ℚ)) (x₀ M : ℤ)
+    (hFx : M ∣ F.eval x₀) (hUx : M ∣ U.eval x₀) (HF HU : ℤ) (hcF : ∀ t, |F.coeff t| ≤ HF)
+    (hcU : ∀ t, |U.coeff t| ≤ HU) :
+    |M| ≤ ((U.natDegree + 1) * HU) ^ F.natDegree * ((F.natDegree + 1) * HF) ^ U.natDegree := by
+  have hinj : Function.Injective (Int.castRingHom ℚ) := RingHom.injective_int _
+  have hdF : (F.map (Int.castRingHom ℚ)).natDegree = F.natDegree := natDegree_map_eq_of_injective hinj _
+  have hdU : (U.map (Int.castRingHom ℚ)).natDegree = U.natDegree := natDegree_map_eq_of_injective hinj _
+  have hcop : IsCoprime (F.map (Int.castRingHom ℚ)) (U.map (Int.castRingHom ℚ)) :=
+    (hF.coprime_iff_not_dvd).mpr hU
+  have hR : resultant F U ≠ 0 := by
+    intro h0
+    have := resultant_ne_zero _ _ hcop
+    rw [resultant, hdF, hdU, ← resultant, resultant_map_map, h0, map_zero] at this
+    exact this rfl
+  have hFdeg : F.natDegree ≠ 0 := by
+    intro h0
+    have := hF.natDegree_pos
+    omega
+  obtain ⟨A, B', -, -, hAB⟩ := exists_mul_add_mul_eq_C_resultant F U (m := F.natDegree)
+    (n := U.natDegree) le_rfl le_rfl (Or.inl hFdeg)
+  have hdvd : M ∣ resultant F U := by
+    have := congrArg (eval x₀) hAB
+    rw [eval_C, eval_add, eval_mul, eval_mul] at this
+    rw [← this]
+    exact dvd_add (dvd_mul_of_dvd_left hFx _) (dvd_mul_of_dvd_left hUx _)
+  calc |M| ≤ |resultant F U| := by
+        have := Int.natAbs_le_of_dvd_ne_zero hdvd hR
+        rw [Int.abs_eq_natAbs, Int.abs_eq_natAbs]; exact_mod_cast this
+    _ ≤ _ := abs_resultant_le F U _ _ HF HU hcF hcU
+
+/-- the resultant bound with real coefficient bounds -/
+lemma abs_resultant_le_real (f g : ℤ[X]) (m n : ℕ) (Hf Hg : ℝ)
+    (hf : ∀ t, (|f.coeff t| : ℝ) ≤ Hf) (hg : ∀ t, (|g.coeff t| : ℝ) ≤ Hg) :
+    (|f.resultant g m n| : ℝ) ≤ ((n + 1) * Hg) ^ m * ((m + 1) * Hf) ^ n := by
+  have hf' : ∀ t, |f.coeff t| ≤ ⌊Hf⌋ := fun t => Int.le_floor.mpr (by exact_mod_cast hf t)
+  have hg' : ∀ t, |g.coeff t| ≤ ⌊Hg⌋ := fun t => Int.le_floor.mpr (by exact_mod_cast hg t)
+  have h := abs_resultant_le f g m n ⌊Hf⌋ ⌊Hg⌋ hf' hg'
+  have h0f : (0 : ℝ) ≤ ⌊Hf⌋ := by exact_mod_cast le_trans (abs_nonneg _) (hf' 0)
+  have h0g : (0 : ℝ) ≤ ⌊Hg⌋ := by exact_mod_cast le_trans (abs_nonneg _) (hg' 0)
+  have h' : (|f.resultant g m n| : ℝ) ≤ ((n + 1) * (⌊Hg⌋ : ℝ)) ^ m * ((m + 1) * (⌊Hf⌋ : ℝ)) ^ n := by
+    exact_mod_cast h
+  refine h'.trans (mul_le_mul (pow_le_pow_left₀ (by positivity) ?_ _)
+    (pow_le_pow_left₀ (by positivity) ?_ _) (by positivity) (by
+      have : (0 : ℝ) ≤ Hg := h0g.trans (Int.floor_le _)
+      positivity))
+  · exact mul_le_mul_of_nonneg_left (Int.floor_le _) (by positivity)
+  · exact mul_le_mul_of_nonneg_left (Int.floor_le _) (by positivity)
+
+/-- the resultant step with real coefficient bounds -/
+lemma res_key_real (F U : ℤ[X]) (hF : Irreducible (F.map (Int.castRingHom ℚ)))
+    (hU : ¬ F.map (Int.castRingHom ℚ) ∣ U.map (Int.castRingHom ℚ)) (x₀ M : ℤ)
+    (hFx : M ∣ F.eval x₀) (hUx : M ∣ U.eval x₀) (HF HU : ℝ)
+    (hcF : ∀ t, (|F.coeff t| : ℝ) ≤ HF) (hcU : ∀ t, (|U.coeff t| : ℝ) ≤ HU) :
+    (|M| : ℝ) ≤ ((U.natDegree + 1) * HU) ^ F.natDegree * ((F.natDegree + 1) * HF) ^ U.natDegree := by
+  have hinj : Function.Injective (Int.castRingHom ℚ) := RingHom.injective_int _
+  have hdF : (F.map (Int.castRingHom ℚ)).natDegree = F.natDegree := natDegree_map_eq_of_injective hinj _
+  have hdU : (U.map (Int.castRingHom ℚ)).natDegree = U.natDegree := natDegree_map_eq_of_injective hinj _
+  have hcop : IsCoprime (F.map (Int.castRingHom ℚ)) (U.map (Int.castRingHom ℚ)) :=
+    (hF.coprime_iff_not_dvd).mpr hU
+  have hR : resultant F U ≠ 0 := by
+    intro h0
+    have := resultant_ne_zero _ _ hcop
+    rw [resultant, hdF, hdU, ← resultant, resultant_map_map, h0, map_zero] at this
+    exact this rfl
+  have hFdeg : F.natDegree ≠ 0 := by
+    intro h0
+    have := hF.natDegree_pos
+    omega
+  obtain ⟨A, B', -, -, hAB⟩ := exists_mul_add_mul_eq_C_resultant F U (m := F.natDegree)
+    (n := U.natDegree) le_rfl le_rfl (Or.inl hFdeg)
+  have hdvd : M ∣ resultant F U := by
+    have := congrArg (eval x₀) hAB
+    rw [eval_C, eval_add, eval_mul, eval_mul] at this
+    rw [← this]
+    exact dvd_add (dvd_mul_of_dvd_left hFx _) (dvd_mul_of_dvd_left hUx _)
+  have hle : |M| ≤ |resultant F U| := by
+    have := Int.natAbs_le_of_dvd_ne_zero hdvd hR
+    rw [Int.abs_eq_natAbs, Int.abs_eq_natAbs]; exact_mod_cast this
+  have hle' : (|M| : ℝ) ≤ ((|resultant F U| : ℤ) : ℝ) := by
+    rw [← Int.cast_abs]; exact_mod_cast hle
+  have h2 := abs_resultant_le_real F U F.natDegree U.natDegree HF HU hcF hcU
+  rw [Int.cast_abs] at hle'
+  exact hle'.trans h2
+
+/-- the Mahler measure of an integer polynomial -/
+noncomputable def Mz (f : ℤ[X]) : ℝ := (f.map (Int.castRingHom ℂ)).mahlerMeasure
+
+lemma Mz_mul (f g : ℤ[X]) : Mz (f * g) = Mz f * Mz g := by
+  simp only [Mz, Polynomial.map_mul, mahlerMeasure_mul]
+
+lemma Mz_nonneg (f : ℤ[X]) : 0 ≤ Mz f := mahlerMeasure_nonneg _
+
+lemma one_le_Mz {f : ℤ[X]} (hf : f ≠ 0) : 1 ≤ Mz f := one_le_mahlerMeasure_of_ne_zero hf
+
+lemma Mz_le_of_dvd {f g : ℤ[X]} (h : f ∣ g) (hg : g ≠ 0) : Mz f ≤ Mz g := by
+  obtain ⟨h', rfl⟩ := h
+  rw [Mz_mul]
+  have : h' ≠ 0 := right_ne_zero_of_mul hg
+  exact le_mul_of_one_le_right (Mz_nonneg _) (one_le_Mz this)
+
+lemma Mz_pow (f : ℤ[X]) (n : ℕ) : Mz (f ^ n) = Mz f ^ n := by
+  induction n with
+  | zero => simp [Mz]
+  | succ n ih => rw [pow_succ, Mz_mul, ih, pow_succ]
+
+lemma Mz_C (c : ℤ) : Mz (C c) = |c| := by
+  rw [Mz, map_C, mahlerMeasure_const]
+  simp [Int.cast_abs]
+
+lemma abs_coeff_le_Mz (f : ℤ[X]) (t : ℕ) : (|f.coeff t| : ℝ) ≤ 2 ^ f.natDegree * Mz f := by
+  have h := norm_coeff_le_choose_mul_mahlerMeasure t (f.map (Int.castRingHom ℂ))
+  rw [coeff_map, natDegree_map_eq_of_injective (RingHom.injective_int _)] at h
+  simp only [eq_intCast, Complex.norm_intCast] at h
+  refine h.trans (mul_le_mul_of_nonneg_right ?_ (Mz_nonneg f))
+  exact_mod_cast Nat.choose_le_two_pow _ _
+
+/-- the Mahler measure is at most the sum of the absolute values of the coefficients -/
+lemma Mz_le_sum (f : ℤ[X]) :
+    Mz f ≤ ∑ t ∈ Finset.range (f.natDegree + 1), (|f.coeff t| : ℝ) := by
+  have h := mahlerMeasure_le_sum_norm_coeff (f.map (Int.castRingHom ℂ))
+  refine h.trans (le_of_eq ?_)
+  rw [Polynomial.sum_over_range' _ (fun _ => norm_zero) (f.natDegree + 1)
+    (by rw [natDegree_map_eq_of_injective (RingHom.injective_int _)]; omega)]
+  refine Finset.sum_congr rfl fun t _ => ?_
+  simp [Complex.norm_intCast]
+
+lemma Mz_linear (a b : ℤ) : Mz (C a + C b * X) ≤ |a| + |b| := by
+  refine (Mz_le_sum _).trans ?_
+  by_cases hb : b = 0
+  · subst hb; simp
+  · have hd : (C a + C b * X).natDegree = 1 := by
+      rw [add_comm]; exact natDegree_linear hb
+    rw [hd]
+    simp only [Finset.sum_range_succ, Finset.sum_range_zero, coeff_add, coeff_C, coeff_C_mul,
+      coeff_X]
+    norm_num
+
+lemma natDegree_ell_le (a b : ℤ) : (C a + C b * X).natDegree ≤ 1 := by
+  refine (natDegree_add_le _ _).trans (max_le (by simp) ?_)
+  exact (natDegree_C_mul_le _ _).trans (by simp)
+
+lemma natDegree_factor_le (a b d : ℤ) (e e' : ℕ) :
+    ((C a + C b * X) ^ e * C d ^ e').natDegree ≤ e := by
+  refine (natDegree_mul_le).trans ?_
+  have h1 : ((C a + C b * X) ^ e).natDegree ≤ e :=
+    (natDegree_pow_le).trans (by have := natDegree_ell_le a b; nlinarith)
+  have h2 : (C d ^ e' : ℤ[X]).natDegree = 0 := by rw [← C_pow]; exact natDegree_C _
+  omega
+
+lemma Mz_factor_le (a b d : ℤ) (H : ℝ) (hH : 1 ≤ H) (ha : (|a| : ℝ) ≤ H) (hb : (|b| : ℝ) ≤ H)
+    (hd : (|d| : ℝ) ≤ H) (e e' E : ℕ) (he : e ≤ E) (he' : e' ≤ E) :
+    Mz ((C a + C b * X) ^ e * C d ^ e') ≤ (2 * H) ^ E * H ^ E := by
+  rw [Mz_mul, Mz_pow, ← C_pow, Mz_C]
+  have h1 : Mz (C a + C b * X) ≤ 2 * H := by
+    have := Mz_linear a b
+    push_cast at this
+    linarith
+  have h0 := Mz_nonneg (C a + C b * X)
+  refine mul_le_mul ?_ ?_ (by positivity) (by positivity)
+  · calc Mz (C a + C b * X) ^ e ≤ (2 * H) ^ e := pow_le_pow_left₀ h0 h1 _
+      _ ≤ (2 * H) ^ E := pow_le_pow_right₀ (by linarith) he
+  · push_cast
+    rw [abs_pow]
+    calc (|(d : ℝ)|) ^ e' ≤ H ^ e' := pow_le_pow_left₀ (abs_nonneg _) hd _
+      _ ≤ H ^ E := pow_le_pow_right₀ hH he'
+
+/-- degree and coefficient bounds for the products used in the rank argument -/
+lemma prod3_bound (a b d : Fin 3 → ℤ) (H : ℝ) (hH : 1 ≤ H)
+    (hbd : ∀ i, (|a i| : ℝ) ≤ H ∧ (|b i| : ℝ) ≤ H ∧ (|d i| : ℝ) ≤ H) (e e' : Fin 3 → ℕ) (E : ℕ)
+    (he : ∀ i, e i ≤ E) (he' : ∀ i, e' i ≤ E) :
+    (∏ i, ((C (a i) + C (b i) * X) ^ (e i) * C (d i) ^ (e' i))).natDegree ≤ 3 * E ∧
+      ∀ t, (|(∏ i, ((C (a i) + C (b i) * X) ^ (e i) * C (d i) ^ (e' i))).coeff t| : ℝ) ≤
+        2 ^ (3 * E) * (2 * H) ^ (3 * E) * H ^ (3 * E) := by
+  rw [Fin.prod_univ_three]
+  have hdeg : ((C (a 0) + C (b 0) * X) ^ (e 0) * C (d 0) ^ (e' 0) *
+      ((C (a 1) + C (b 1) * X) ^ (e 1) * C (d 1) ^ (e' 1)) *
+      ((C (a 2) + C (b 2) * X) ^ (e 2) * C (d 2) ^ (e' 2))).natDegree ≤ 3 * E := by
+    refine (natDegree_mul_le).trans ?_
+    have := (natDegree_mul_le (p := (C (a 0) + C (b 0) * X) ^ (e 0) * C (d 0) ^ (e' 0))
+      (q := (C (a 1) + C (b 1) * X) ^ (e 1) * C (d 1) ^ (e' 1)))
+    have h0 := natDegree_factor_le (a 0) (b 0) (d 0) (e 0) (e' 0)
+    have h1 := natDegree_factor_le (a 1) (b 1) (d 1) (e 1) (e' 1)
+    have h2 := natDegree_factor_le (a 2) (b 2) (d 2) (e 2) (e' 2)
+    have := he 0; have := he 1; have := he 2
+    omega
+  refine ⟨hdeg, fun t => ?_⟩
+  refine (abs_coeff_le_Mz _ t).trans ?_
+  have hM : Mz ((C (a 0) + C (b 0) * X) ^ (e 0) * C (d 0) ^ (e' 0) *
+      ((C (a 1) + C (b 1) * X) ^ (e 1) * C (d 1) ^ (e' 1)) *
+      ((C (a 2) + C (b 2) * X) ^ (e 2) * C (d 2) ^ (e' 2))) ≤
+      ((2 * H) ^ E * H ^ E) * ((2 * H) ^ E * H ^ E) * ((2 * H) ^ E * H ^ E) := by
+    rw [Mz_mul, Mz_mul]
+    have g := fun i => Mz_factor_le (a i) (b i) (d i) H hH (hbd i).1 (hbd i).2.1 (hbd i).2.2
+      (e i) (e' i) E (he i) (he' i)
+    have n0 := Mz_nonneg ((C (a 0) + C (b 0) * X) ^ (e 0) * C (d 0) ^ (e' 0))
+    have n1 := Mz_nonneg ((C (a 1) + C (b 1) * X) ^ (e 1) * C (d 1) ^ (e' 1))
+    have n2 := Mz_nonneg ((C (a 2) + C (b 2) * X) ^ (e 2) * C (d 2) ^ (e' 2))
+    have hp : (0 : ℝ) ≤ (2 * H) ^ E * H ^ E := by positivity
+    exact mul_le_mul (mul_le_mul (g 0) (g 1) n1 hp) (g 2) n2 (by positivity)
+  calc (2 : ℝ) ^ _ * Mz _ ≤ 2 ^ (3 * E) * (((2 * H) ^ E * H ^ E) * ((2 * H) ^ E * H ^ E) *
+        ((2 * H) ^ E * H ^ E)) := by
+        refine mul_le_mul (pow_le_pow_right₀ (by norm_num) hdeg) hM (Mz_nonneg _) (by positivity)
+    _ = 2 ^ (3 * E) * (2 * H) ^ (3 * E) * H ^ (3 * E) := by ring
+
+/-- `p`-adic valuation of a product of nonzero integers -/
+lemma padicValInt_multiset_prod (p : ℕ) [Fact p.Prime] (t : Multiset ℤ) (ht : ∀ y ∈ t, y ≠ 0) :
+    padicValInt p t.prod = (t.map (padicValInt p)).sum := by
+  induction t using Multiset.induction_on with
+  | empty => simp
+  | cons y t ih =>
+    rw [Multiset.prod_cons, Multiset.map_cons, Multiset.sum_cons,
+      padicValInt.mul (ht y (Multiset.mem_cons_self _ _))
+        (Multiset.prod_ne_zero fun h => ht 0 (Multiset.mem_cons_of_mem h) rfl),
+      ih fun z hz => ht z (Multiset.mem_cons_of_mem hz)]
+
+/-- factor selection: some nonconstant irreducible factor of `P` has a value at `x₀` divisible by
+a large power of `p`. -/
+lemma exists_factor (p : ℕ) [hp : Fact p.Prime] (P : ℤ[X]) (hP : P ≠ 0) (x₀ : ℤ) (j m : ℕ)
+    (hm : 1 ≤ m) (hj : (p : ℤ) ^ j ∣ P.eval x₀)
+    (hjm : |P.leadingCoeff| * (p : ℤ) ^ (P.natDegree * (m - 1)) < (p : ℤ) ^ j) :
+    ∃ F : ℤ[X], Irreducible F ∧ F.natDegree ≠ 0 ∧ F ∣ P ∧ (p : ℤ) ^ m ∣ F.eval x₀ := by
+  classical
+  by_contra hcon
+  push_neg at hcon
+  set s := UniqueFactorizationMonoid.factors P with hs
+  obtain ⟨u, hu⟩ := UniqueFactorizationMonoid.factors_prod hP
+  have hmem : ∀ F ∈ s, Irreducible F ∧ F ∣ P := fun F hF =>
+    ⟨UniqueFactorizationMonoid.irreducible_of_factor F hF,
+      UniqueFactorizationMonoid.dvd_of_mem_factors hF⟩
+  set c := (s.filter (fun F => F.natDegree = 0)).prod with hc
+  set N := (s.filter (fun F => ¬ F.natDegree = 0)).prod with hN
+  have hsprod : c * N = s.prod := Multiset.prod_filter_mul_prod_filter_not _
+  have hcP : c ∣ P := by
+    refine dvd_trans (Multiset.prod_dvd_prod_of_le (Multiset.filter_le _ _)) ?_
+    rw [← hu]; exact dvd_mul_right _ _
+  have hcdeg : c.natDegree = 0 := by
+    rw [hc]
+    have h0 : ∀ t : Multiset ℤ[X], (∀ F ∈ t, F.natDegree = 0) → t.prod.natDegree = 0 := by
+      intro t ht
+      induction t using Multiset.induction_on with
+      | empty => simp
+      | cons y t ih =>
+        rw [Multiset.prod_cons]
+        have := natDegree_mul_le (p := y) (q := t.prod)
+        rw [ht y (Multiset.mem_cons_self _ _), ih fun z hz => ht z (Multiset.mem_cons_of_mem hz)]
+          at this
+        omega
+    exact h0 _ fun F hF => (Multiset.mem_filter.mp hF).2
+  have hc0 : c ≠ 0 := fun h => hP (by rw [h] at hcP; exact zero_dvd_iff.mp hcP)
+  set c₀ := c.coeff 0
+  have hcC : c = C c₀ := eq_C_of_natDegree_eq_zero hcdeg
+  have hc₀ : c₀ ≠ 0 := fun h => hc0 (by rw [hcC, h, C_0])
+  have hc₀lc : |c₀| ≤ |P.leadingCoeff| := by
+    obtain ⟨Q, hQ⟩ := hcP
+    have hlc : P.leadingCoeff = c₀ * Q.leadingCoeff := by
+      rw [hQ, hcC, leadingCoeff_mul, leadingCoeff_C]
+    have hQ0 : Q.leadingCoeff ≠ 0 := by
+      intro h; rw [h, mul_zero, leadingCoeff_eq_zero] at hlc; exact hP hlc
+    rw [hlc, abs_mul]
+    exact le_mul_of_one_le_right (abs_nonneg _) (Int.one_le_abs hQ0)
+  -- valuations of the nonconstant factors
+  have hval : ∀ F ∈ s.filter (fun F => ¬ F.natDegree = 0),
+      F.eval x₀ ≠ 0 ∧ padicValInt p (F.eval x₀) ≤ F.natDegree * (m - 1) := by
+    intro F hF
+    obtain ⟨hFs, hFd⟩ := Multiset.mem_filter.mp hF
+    have h1 := hcon F (hmem F hFs).1 hFd (hmem F hFs).2
+    rw [padicValInt_dvd_iff] at h1
+    push_neg at h1
+    refine ⟨h1.1, ?_⟩
+    have : padicValInt p (F.eval x₀) ≤ m - 1 := by omega
+    exact this.trans (Nat.le_mul_of_pos_left _ (Nat.pos_of_ne_zero hFd))
+  have hNdeg : N.natDegree ≤ P.natDegree := by
+    have hNP : N ∣ P := by
+      refine dvd_trans (Multiset.prod_dvd_prod_of_le (Multiset.filter_le _ _)) ?_
+      rw [← hu]; exact dvd_mul_right _ _
+    exact natDegree_le_of_dvd hNP hP
+  have hN0 : (0 : ℤ[X]) ∉ s.filter (fun F => ¬ F.natDegree = 0) := fun h =>
+    (UniqueFactorizationMonoid.irreducible_of_factor _ (Multiset.mem_filter.mp h).1).ne_zero rfl
+  have hNeval : N.eval x₀ ≠ 0 ∧ padicValInt p (N.eval x₀) ≤ N.natDegree * (m - 1) := by
+    rw [hN, eval_multiset_prod, natDegree_multiset_prod _ hN0]
+    have hne : ∀ y ∈ (s.filter (fun F => ¬ F.natDegree = 0)).map (eval x₀), y ≠ 0 := by
+      intro y hy
+      obtain ⟨F, hF, rfl⟩ := Multiset.mem_map.mp hy
+      exact (hval F hF).1
+    refine ⟨Multiset.prod_ne_zero fun h => hne 0 h rfl, ?_⟩
+    rw [padicValInt_multiset_prod p _ hne, Multiset.map_map, ← Multiset.sum_map_mul_right]
+    exact Multiset.sum_map_le_sum_map _ _ fun F hF => (hval F hF).2
+  -- the unit
+  have hu' : IsUnit ((u : ℤ[X]).eval x₀) := (u.isUnit.map (evalRingHom x₀))
+  have hPeval : P.eval x₀ = c₀ * N.eval x₀ * (u : ℤ[X]).eval x₀ := by
+    rw [← hu, ← hsprod, eval_mul, eval_mul, hcC, eval_C]
+  have hPne : P.eval x₀ ≠ 0 := by
+    rw [hPeval]
+    exact mul_ne_zero (mul_ne_zero hc₀ hNeval.1) hu'.ne_zero
+  have hvP : padicValInt p (P.eval x₀) ≤ padicValInt p c₀ + P.natDegree * (m - 1) := by
+    rw [hPeval, padicValInt.mul (mul_ne_zero hc₀ hNeval.1) hu'.ne_zero,
+      padicValInt.mul hc₀ hNeval.1]
+    have : padicValInt p ((u : ℤ[X]).eval x₀) = 0 := by
+      rcases Int.isUnit_iff.mp hu' with h | h <;> rw [h] <;> simp [padicValInt]
+    rw [this]
+    have := hNeval.2
+    have := Nat.mul_le_mul_right (m - 1) hNdeg
+    omega
+  have hjv : j ≤ padicValInt p (P.eval x₀) :=
+    ((padicValInt_dvd_iff j _).mp hj).resolve_left hPne
+  have hc₀v : (p : ℤ) ^ padicValInt p c₀ ≤ |c₀| := by
+    have := padicValInt_dvd (p := p) c₀
+    have h2 := Int.le_of_dvd (abs_pos.mpr hc₀) ((dvd_abs _ _).mpr this)
+    exact h2
+  have : (p : ℤ) ^ j ≤ |P.leadingCoeff| * (p : ℤ) ^ (P.natDegree * (m - 1)) := by
+    calc (p : ℤ) ^ j ≤ (p : ℤ) ^ (padicValInt p c₀ + P.natDegree * (m - 1)) :=
+          pow_le_pow_right₀ (by exact_mod_cast hp.out.one_lt.le) (hjv.trans hvP)
+      _ = (p : ℤ) ^ padicValInt p c₀ * (p : ℤ) ^ (P.natDegree * (m - 1)) := pow_add _ _ _
+      _ ≤ |P.leadingCoeff| * (p : ℤ) ^ (P.natDegree * (m - 1)) :=
+          mul_le_mul_of_nonneg_right (hc₀v.trans hc₀lc) (by positivity)
+  exact absurd hjm (not_lt.mpr this)
+
+end L3A
+
+namespace L3C
+open L3A Polynomial
+
+
+variable (F : ℤ[X]) [hF : Fact (Irreducible (F.map (Int.castRingHom ℚ)))]
+
+local notation "Kf" => AdjoinRoot (F.map (Int.castRingHom ℚ))
+
+instance : CharZero Kf :=
+  charZero_of_injective_algebraMap (algebraMap ℚ Kf).injective
+
+instance : FiniteDimensional ℚ Kf :=
+  (AdjoinRoot.powerBasis hF.out.ne_zero).finite
+
+instance : NumberField Kf := {}
+
+lemma finrank_le : Module.finrank ℚ Kf = F.natDegree := by
+  rw [(AdjoinRoot.powerBasis hF.out.ne_zero).finrank, AdjoinRoot.powerBasis_dim,
+    natDegree_map_eq_of_injective (RingHom.injective_int _)]
+
+lemma aeval_root_eq_zero_iff (hprim : F.IsPrimitive) (V : ℤ[X]) :
+    aeval (AdjoinRoot.root (F.map (Int.castRingHom ℚ))) V = 0 ↔ F ∣ V := by
+  rw [← aeval_map_algebraMap ℚ]
+  erw [AdjoinRoot.aeval_eq]
+  rw [AdjoinRoot.mk_eq_zero, IsPrimitive.Int.dvd_iff_map_cast_dvd_map_cast _ _ hprim]
+  rfl
+
+lemma height_root (hF0 : F ≠ 0) :
+    NumberField.absLogHeight₁ (AdjoinRoot.root (F.map (Int.castRingHom ℚ))) ≤ Real.log (Mz F) := by
+  set θ := AdjoinRoot.root (F.map (Int.castRingHom ℚ))
+  have hx : IsAlgebraic ℚ θ := Algebra.IsAlgebraic.isAlgebraic θ
+  have h0 : aeval θ F = 0 := by
+    rw [← aeval_map_algebraMap ℚ]
+    erw [AdjoinRoot.aeval_eq]
+    exact AdjoinRoot.mk_self
+  have hdvd : TauCeti.primitiveMinpoly θ ∣ F := (TauCeti.primitiveMinpoly_dvd_iff hx).mpr h0
+  have hM : TauCeti.mahlerMeasure θ ≤ Mz F := by
+    rw [TauCeti.mahlerMeasure_def]
+    exact Mz_le_of_dvd hdvd hF0
+  have hM1 : 1 ≤ TauCeti.mahlerMeasure θ := TauCeti.one_le_mahlerMeasure θ
+  have hlog := TauCeti.log_mahlerMeasure_eq_mul_absLogHeight₁ θ
+  have hdeg : 1 ≤ (minpoly ℚ θ).natDegree :=
+    minpoly.natDegree_pos (Algebra.IsIntegral.isIntegral θ)
+  have hh0 : 0 ≤ NumberField.absLogHeight₁ θ := NumberField.zero_le_absLogHeight₁ θ
+  calc NumberField.absLogHeight₁ θ ≤ (minpoly ℚ θ).natDegree * NumberField.absLogHeight₁ θ := by
+        have : (1 : ℝ) ≤ (minpoly ℚ θ).natDegree := by exact_mod_cast hdeg
+        nlinarith
+    _ = Real.log (TauCeti.mahlerMeasure θ) := hlog.symm
+    _ ≤ Real.log (Mz F) := Real.log_le_log (by linarith) hM
+
+lemma height_int {K : Type*} [Field K] [CharZero K] (a : ℤ) (H : ℝ) (hH : 1 ≤ H)
+    (ha : (|a| : ℝ) ≤ H) : NumberField.absLogHeight₁ (a : K) ≤ Real.log H := by
+  have e1 : ((a : ℤ) : K) = (((a : ℚ)) : K) := by push_cast; rfl
+  rw [e1, NumberField.absLogHeight₁_ratCast]
+  have e2 : Height.logHeight₁ (a : ℚ) = NumberField.absLogHeight₁ (a : ℚ) := by
+    have := NumberField.absLogHeight₁_ratCast (F := ℚ) (a : ℚ)
+    rw [Rat.cast_id] at this
+    exact this.symm
+  rw [e2, TailAux.absLogHeight_rat]
+  have hr : ratHeight (a : ℚ) ≤ H := by
+    unfold ratHeight
+    rw [Rat.num_intCast, Rat.den_intCast]
+    push_cast
+    exact max_le ha hH
+  exact Real.log_le_log (by unfold ratHeight; positivity) hr
+
+variable {F} in
+lemma height_beta (hF0 : F ≠ 0) (a b d : ℤ) (H : ℝ) (hH : 1 ≤ H) (ha : (|a| : ℝ) ≤ H)
+    (hb : (|b| : ℝ) ≤ H) (hd : (|d| : ℝ) ≤ H) :
+    NumberField.absLogHeight₁ (((a : Kf) + (b : Kf) * AdjoinRoot.root (F.map (Int.castRingHom ℚ)))
+      / (d : Kf)) ≤ Real.log 2 + 3 * Real.log H + Real.log (Mz F) := by
+  set θ := AdjoinRoot.root (F.map (Int.castRingHom ℚ))
+  have alg : ∀ y : Kf, IsAlgebraic ℚ y := fun y => Algebra.IsAlgebraic.isAlgebraic y
+  have h1 := NumberField.absLogHeight₁_mul_le (alg ((a : Kf) + (b : Kf) * θ)) (alg ((d : Kf)⁻¹))
+  have h2 := NumberField.absLogHeight₁_add_le (alg (a : Kf)) (alg ((b : Kf) * θ))
+  have h3 := NumberField.absLogHeight₁_mul_le (alg (b : Kf)) (alg θ)
+  have h4 := NumberField.absLogHeight₁_inv (d : Kf)
+  have ha' := height_int (K := Kf) a H hH ha
+  have hb' := height_int (K := Kf) b H hH hb
+  have hd' := height_int (K := Kf) d H hH hd
+  have hθ := height_root F hF0
+  rw [div_eq_mul_inv]
+  linarith
+
+end L3C
+
+namespace L3L
+open Polynomial
+
+variable (p : ℕ) [hp : Fact p.Prime] (j : ℕ)
+
+lemma eval_cast (V : ℤ[X]) (x₀ : ℤ) :
+    ((V.eval x₀ : ℤ) : ZMod (p ^ j)) = aeval (x₀ : ZMod (p ^ j)) V := by
+  rw [aeval_def, eval₂_at_intCast]; simp
+
+lemma dvd_of_cast_eq_zero (y : ℤ) (h : (y : ZMod (p ^ j)) = 0) : (p : ℤ) ^ j ∣ y := by
+  have := (ZMod.intCast_zmod_eq_zero_iff_dvd y (p ^ j)).mp h
+  exact_mod_cast this
+
+lemma lift_eq (z : ZMod (p ^ j)) : ((((z.val : ℕ) : ℤ)) : ZMod (p ^ j)) = z := by
+  haveI : NeZero (p ^ j) := ⟨pow_ne_zero _ hp.out.ne_zero⟩
+  rw [Int.cast_natCast, ZMod.natCast_zmod_val]
+
+lemma lift_unit (hj : 1 ≤ j) (z : (ZMod (p ^ j))ˣ) :
+    ¬ (p : ℤ) ∣ (((z : ZMod (p ^ j)).val : ℕ) : ℤ) := by
+  intro h
+  have hc := ZMod.val_coe_unit_coprime z
+  have h1 : p ∣ (z : ZMod (p ^ j)).val := by exact_mod_cast h
+  have h2 : p ∣ p ^ j := dvd_pow_self p (by omega)
+  have := Nat.dvd_gcd h1 h2
+  rw [hc] at this
+  exact hp.out.one_lt.ne' (Nat.dvd_one.mp this)
+
+lemma dvd_of_pow_dvd_mul (m : ℕ) (D w : ℤ) (hD : D ≠ 0) (hlt : |D| < (p : ℤ) ^ m)
+    (h : (p : ℤ) ^ m ∣ D * w) : (p : ℤ) ∣ w := by
+  by_contra hw
+  have hirr : Irreducible (p : ℤ) := (Int.prime_iff_natAbs_prime.mpr (by simpa using hp.out)).irreducible
+  have hcop : IsCoprime ((p : ℤ) ^ m) w := ((hirr.coprime_iff_not_dvd).mpr hw).pow_left
+  have hdD : (p : ℤ) ^ m ∣ D := hcop.dvd_of_dvd_mul_right h
+  have := Int.le_of_dvd (abs_pos.mpr hD) ((dvd_abs _ _).mpr hdD)
+  omega
+
+lemma eq_of_dvd_sub (hj : 1 ≤ j) (z z' : (ZMod (p ^ j))ˣ) (hz : z ∈ Delta p j)
+    (hz' : z' ∈ Delta p j)
+    (h : (p : ℤ) ∣ (((z : ZMod (p ^ j)).val : ℕ) : ℤ) - (((z' : ZMod (p ^ j)).val : ℕ) : ℤ)) :
+    z = z' := by
+  haveI : NeZero (p ^ j) := ⟨pow_ne_zero _ hp.out.ne_zero⟩
+  haveI : NeZero (p ^ 1) := ⟨pow_ne_zero _ hp.out.ne_zero⟩
+  refine (delta_reduction_bijective p 1 j le_rfl hj).injOn hz hz' ?_
+  ext
+  simp only [ZMod.unitsMap_def, Units.coe_map, MonoidHom.coe_coe, ZMod.castHom_apply,
+    ZMod.cast_eq_val]
+  have := (ZMod.intCast_eq_intCast_iff_dvd_sub (((z : ZMod (p ^ j)).val : ℕ) : ℤ)
+    (((z' : ZMod (p ^ j)).val : ℕ) : ℤ) (p ^ 1)).mpr (by
+      rw [dvd_sub_comm]; simpa using h)
+  simpa using this
+
+end L3L
+
+namespace L3R
+open Polynomial L3A L3C L3L
+
+variable (F : ℤ[X]) [hF : Fact (Irreducible (F.map (Int.castRingHom ℚ)))]
+
+local notation "Kf" => AdjoinRoot (F.map (Int.castRingHom ℚ))
+
+/-- the algebraic number `(a + b θ)/d` attached to a triple -/
+noncomputable def beta {ι : Type*} (a b d : ι → ℤ) (z : ι) : Kf :=
+  ((a z : Kf) + (b z : Kf) * AdjoinRoot.root (F.map (Int.castRingHom ℚ))) / (d z : Kf)
+
+lemma aeval_root_of_dvd (V : ℤ[X])
+    (h : F.map (Int.castRingHom ℚ) ∣ V.map (Int.castRingHom ℚ)) :
+    aeval (AdjoinRoot.root (F.map (Int.castRingHom ℚ))) V = 0 := by
+  rw [← aeval_map_algebraMap ℚ]
+  erw [AdjoinRoot.aeval_eq]
+  exact AdjoinRoot.mk_eq_zero.mpr h
+
+/-- **rank ≤ 2**: three multiplicatively independent `β` would give an exponent collision
+modulo `q` whose resultant is too small to vanish modulo `p^m`. -/
+lemma rank_le_two (p : ℕ) [hp : Fact p.Prime] (j : ℕ) (hj : 1 ≤ j) (x : (ZMod (p ^ j))ˣ) (x₀ : ℤ)
+    (hx₀ : (x₀ : ZMod (p ^ j)) = x) (m : ℕ) (hmj : m ≤ j) (hFx : (p : ℤ) ^ m ∣ F.eval x₀)
+    (k : ℕ) (hk : F.natDegree ≤ k)
+    (a b d : (ZMod (p ^ j))ˣ → ℤ) (S : Finset (ZMod (p ^ j))ˣ) (hSΔ : ∀ z ∈ S, z ∈ Delta p j)
+    (hS : ∀ z ∈ S, (d z : ZMod (p ^ j)) * z = a z + b z * x) (hd0 : ∀ z ∈ S, d z ≠ 0)
+    (H : ℝ) (hH : 1 ≤ H)
+    (hbd : ∀ z ∈ S, (|a z| : ℝ) ≤ H ∧ (|b z| : ℝ) ≤ H ∧ (|d z| : ℝ) ≤ H)
+    (E : ℕ) (hE : p - 1 < (E + 1) ^ 3)
+    (hbig : ((3 * E + 1) * (2 * (2 ^ (3 * E) * (2 * H) ^ (3 * E) * H ^ (3 * E)))) ^ k *
+      ((k + 1) * (2 ^ k * Mz F)) ^ (3 * E) < (p : ℝ) ^ m) :
+    mulRank ((S.image (beta F a b d) : Finset Kf) : Set Kf) ≤ 2 := by
+  classical
+  by_contra hcon
+  push_neg at hcon
+  set θ := AdjoinRoot.root (F.map (Int.castRingHom ℚ))
+  set S' := S.image (beta F a b d)
+  set Uset : Set (Additive Kfˣ) :=
+    (fun u : Kfˣ => Additive.ofMul u) '' {u : Kfˣ | (u : Kf) ∈ (S' : Set Kf)}
+  have hUfin : Uset.Finite := (S'.finite_toSet.preimage Units.val_injective.injOn).image _
+  obtain ⟨v, hvU, hind⟩ := RankAux.exists_indep Uset hUfin 3 (by
+    have := hcon; unfold mulRank at this; exact this)
+  choose u hu hvu using hvU
+  have hind' : LinearIndependent ℤ (fun i => Additive.ofMul (u i)) := by
+    have : (fun i => Additive.ofMul (u i)) = v := funext hvu
+    rwa [this]
+  have hu' : ∀ i, ∃ z ∈ S, beta F a b d z = (u i : Kf) := fun i => Finset.mem_image.mp (hu i)
+  choose z hzS hzu using hu'
+  -- the exponent collision
+  let θe : (Fin 3 → Fin (E + 1)) → Delta p j := fun e =>
+    ⟨z 0 ^ (e 0 : ℕ) * z 1 ^ (e 1 : ℕ) * z 2 ^ (e 2 : ℕ),
+      mul_mem (mul_mem (pow_mem (hSΔ _ (hzS 0)) _) (pow_mem (hSΔ _ (hzS 1)) _))
+        (pow_mem (hSΔ _ (hzS 2)) _)⟩
+  have hcard : Fintype.card (Delta p j) < Fintype.card (Fin 3 → Fin (E + 1)) := by
+    rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_fin, ← Nat.card_eq_fintype_card,
+      card_Delta p j hj (delta_reduction_bijective p 1 j le_rfl hj)]
+    exact hE
+  obtain ⟨e, e', hne, hee⟩ := Fintype.exists_ne_map_eq_of_card_lt θe hcard
+  have hcoll : z 0 ^ (e 0 : ℕ) * z 1 ^ (e 1 : ℕ) * z 2 ^ (e 2 : ℕ) =
+      z 0 ^ (e' 0 : ℕ) * z 1 ^ (e' 1 : ℕ) * z 2 ^ (e' 2 : ℕ) := congrArg Subtype.val hee
+  set ai : Fin 3 → ℤ := fun i => a (z i)
+  set bi : Fin 3 → ℤ := fun i => b (z i)
+  set di : Fin 3 → ℤ := fun i => d (z i)
+  set A := ∏ i, ((C (ai i) + C (bi i) * X) ^ (e i : ℕ) * C (di i) ^ (e' i : ℕ)) with hA
+  set B := ∏ i, ((C (ai i) + C (bi i) * X) ^ (e' i : ℕ) * C (di i) ^ (e i : ℕ)) with hB
+  set U := A - B with hU
+  -- (1) `U(x₀) ≡ 0 (mod q)`
+  have hUq : ((U.eval x₀ : ℤ) : ZMod (p ^ j)) = 0 := by
+    rw [eval_cast, hx₀, hU, hA, hB]
+    simp only [map_sub, map_prod, map_mul, map_pow, map_add, aeval_C, aeval_X,
+      algebraMap_int_eq, eq_intCast, map_intCast]
+    rw [Fin.prod_univ_three, Fin.prod_univ_three]
+    have h0 := hS _ (hzS 0)
+    have h1 := hS _ (hzS 1)
+    have h2 := hS _ (hzS 2)
+    simp only [ai, bi, di]
+    rw [← h0, ← h1, ← h2]
+    have hc : ((z 0 : ZMod (p ^ j)) ^ (e 0 : ℕ) * (z 1 : ZMod (p ^ j)) ^ (e 1 : ℕ) *
+        (z 2 : ZMod (p ^ j)) ^ (e 2 : ℕ)) = (z 0 : ZMod (p ^ j)) ^ (e' 0 : ℕ) *
+        (z 1 : ZMod (p ^ j)) ^ (e' 1 : ℕ) * (z 2 : ZMod (p ^ j)) ^ (e' 2 : ℕ) := by
+      have := congrArg Units.val hcoll
+      push_cast at this
+      exact this
+    linear_combination ((d (z 0) : ZMod (p ^ j)) ^ ((e 0 : ℕ) + (e' 0 : ℕ)) *
+      (d (z 1) : ZMod (p ^ j)) ^ ((e 1 : ℕ) + (e' 1 : ℕ)) *
+      (d (z 2) : ZMod (p ^ j)) ^ ((e 2 : ℕ) + (e' 2 : ℕ))) * hc
+  have hUx : (p : ℤ) ^ m ∣ U.eval x₀ :=
+    (pow_dvd_pow _ hmj).trans (dvd_of_cast_eq_zero p j _ hUq)
+  -- (2) `U(θ) ≠ 0`
+  have hdK : ∀ i, (di i : Kf) ≠ 0 := fun i => Int.cast_ne_zero.mpr (hd0 _ (hzS i))
+  have hβ : ∀ i, (ai i : Kf) + (bi i : Kf) * θ = (di i : Kf) * (u i : Kf) := by
+    intro i
+    rw [← hzu i]
+    unfold beta
+    rw [eq_comm, mul_div_assoc', mul_div_cancel_left₀ _ (hdK i)]
+  have hUθ : aeval θ U = ((di 0 : Kf) ^ ((e 0 : ℕ) + (e' 0 : ℕ)) *
+      (di 1 : Kf) ^ ((e 1 : ℕ) + (e' 1 : ℕ)) * (di 2 : Kf) ^ ((e 2 : ℕ) + (e' 2 : ℕ))) *
+      ((u 0 : Kf) ^ (e 0 : ℕ) * (u 1 : Kf) ^ (e 1 : ℕ) * (u 2 : Kf) ^ (e 2 : ℕ) -
+        (u 0 : Kf) ^ (e' 0 : ℕ) * (u 1 : Kf) ^ (e' 1 : ℕ) * (u 2 : Kf) ^ (e' 2 : ℕ)) := by
+    rw [hU, hA, hB]
+    simp only [map_sub, map_prod, map_mul, map_pow, map_add, aeval_C, aeval_X,
+      algebraMap_int_eq, eq_intCast, map_intCast]
+    rw [Fin.prod_univ_three, Fin.prod_univ_three, hβ 0, hβ 1, hβ 2]
+    ring
+  have hne' : (u 0 : Kf) ^ (e 0 : ℕ) * (u 1 : Kf) ^ (e 1 : ℕ) * (u 2 : Kf) ^ (e 2 : ℕ) ≠
+      (u 0 : Kf) ^ (e' 0 : ℕ) * (u 1 : Kf) ^ (e' 1 : ℕ) * (u 2 : Kf) ^ (e' 2 : ℕ) := by
+    intro h
+    have hU' : u 0 ^ (e 0 : ℕ) * u 1 ^ (e 1 : ℕ) * u 2 ^ (e 2 : ℕ) =
+        u 0 ^ (e' 0 : ℕ) * u 1 ^ (e' 1 : ℕ) * u 2 ^ (e' 2 : ℕ) := by
+      ext; push_cast; exact h
+    have hA' := congrArg Additive.ofMul hU'
+    simp only [ofMul_mul, ofMul_pow] at hA'
+    have hz := Fintype.linearIndependent_iff.mp hind'
+      (fun k => ((e k : ℕ) : ℤ) - ((e' k : ℕ) : ℤ)) (by
+        simp only [Fin.sum_univ_three, sub_smul, natCast_zsmul]
+        rw [show (0 : Additive Kfˣ) = _ - _ from (sub_eq_zero.mpr hA').symm]
+        abel)
+    apply hne
+    funext k
+    have := hz k
+    exact Fin.ext (by omega)
+  have hθU : aeval θ U ≠ 0 := by
+    rw [hUθ]
+    refine mul_ne_zero ?_ (sub_ne_zero.mpr hne')
+    exact mul_ne_zero (mul_ne_zero (pow_ne_zero _ (hdK 0)) (pow_ne_zero _ (hdK 1)))
+      (pow_ne_zero _ (hdK 2))
+  -- (3) `F ∤ U` over `ℚ`
+  have hndvd : ¬ F.map (Int.castRingHom ℚ) ∣ U.map (Int.castRingHom ℚ) :=
+    fun h => hθU (aeval_root_of_dvd F U h)
+  -- (4) sizes
+  have hb' : ∀ i, (|ai i| : ℝ) ≤ H ∧ (|bi i| : ℝ) ≤ H ∧ (|di i| : ℝ) ≤ H := fun i => hbd _ (hzS i)
+  obtain ⟨hdA, hcA⟩ := prod3_bound ai bi di H hH hb' (fun i => (e i : ℕ)) (fun i => (e' i : ℕ)) E
+    (fun i => Nat.lt_succ_iff.mp (e i).2) (fun i => Nat.lt_succ_iff.mp (e' i).2)
+  obtain ⟨hdB, hcB⟩ := prod3_bound ai bi di H hH hb' (fun i => (e' i : ℕ)) (fun i => (e i : ℕ)) E
+    (fun i => Nat.lt_succ_iff.mp (e' i).2) (fun i => Nat.lt_succ_iff.mp (e i).2)
+  set HU : ℝ := 2 * (2 ^ (3 * E) * (2 * H) ^ (3 * E) * H ^ (3 * E)) with hHU
+  set HF : ℝ := 2 ^ k * Mz F with hHF
+  have hdU : U.natDegree ≤ 3 * E := (natDegree_sub_le _ _).trans (max_le hdA hdB)
+  have hcU : ∀ t, (|U.coeff t| : ℝ) ≤ HU := by
+    intro t
+    rw [hU, coeff_sub]
+    push_cast
+    refine (abs_sub _ _).trans ?_
+    have := hcA t
+    have := hcB t
+    rw [hHU]
+    linarith
+  have hF0 : F ≠ 0 := fun h => hF.out.ne_zero (by rw [h, Polynomial.map_zero])
+  have hcF : ∀ t, (|F.coeff t| : ℝ) ≤ HF := by
+    intro t
+    refine (abs_coeff_le_Mz F t).trans ?_
+    exact mul_le_mul_of_nonneg_right (pow_le_pow_right₀ (by norm_num) hk) (Mz_nonneg F)
+  have key := res_key_real F U hF.out hndvd x₀ ((p : ℤ) ^ m) hFx hUx HF HU hcF hcU
+  have hHU1 : 1 ≤ HU := by
+    rw [hHU]
+    have : (1 : ℝ) ≤ 2 ^ (3 * E) * (2 * H) ^ (3 * E) * H ^ (3 * E) := by
+      have h1 : (1 : ℝ) ≤ 2 ^ (3 * E) := one_le_pow₀ (by norm_num)
+      have h2 : (1 : ℝ) ≤ (2 * H) ^ (3 * E) := one_le_pow₀ (by linarith)
+      have h3 : (1 : ℝ) ≤ H ^ (3 * E) := one_le_pow₀ hH
+      have := mul_le_mul h1 h2 zero_le_one (by positivity)
+      nlinarith
+    linarith
+  have hHF1 : 1 ≤ HF := by
+    rw [hHF]
+    have h1 : (1 : ℝ) ≤ 2 ^ k := one_le_pow₀ (by norm_num)
+    have h2 := one_le_Mz hF0
+    nlinarith
+  have hpm : |(((p : ℤ) ^ m : ℤ) : ℝ)| = (p : ℝ) ^ m := by
+    rw [abs_of_nonneg (by positivity)]; push_cast; ring
+  rw [hpm] at key
+  have hstep1 : ((U.natDegree + 1 : ℝ) * HU) ^ F.natDegree ≤ ((3 * E + 1 : ℝ) * HU) ^ k := by
+    have hle : ((U.natDegree : ℝ) + 1) * HU ≤ (3 * E + 1) * HU := by
+      have : (U.natDegree : ℝ) ≤ 3 * E := by exact_mod_cast hdU
+      nlinarith
+    calc ((U.natDegree + 1 : ℝ) * HU) ^ F.natDegree ≤ ((3 * E + 1 : ℝ) * HU) ^ F.natDegree :=
+          pow_le_pow_left₀ (by positivity) hle _
+      _ ≤ ((3 * E + 1 : ℝ) * HU) ^ k :=
+          pow_le_pow_right₀ (by nlinarith) hk
+  have hstep2 : ((F.natDegree + 1 : ℝ) * HF) ^ U.natDegree ≤ ((k + 1 : ℝ) * HF) ^ (3 * E) := by
+    have hle : ((F.natDegree : ℝ) + 1) * HF ≤ (k + 1) * HF := by
+      have : (F.natDegree : ℝ) ≤ k := by exact_mod_cast hk
+      nlinarith
+    calc ((F.natDegree + 1 : ℝ) * HF) ^ U.natDegree ≤ ((k + 1 : ℝ) * HF) ^ U.natDegree :=
+          pow_le_pow_left₀ (by positivity) hle _
+      _ ≤ ((k + 1 : ℝ) * HF) ^ (3 * E) :=
+          pow_le_pow_right₀ (by nlinarith) hdU
+  have := key.trans (mul_le_mul hstep1 hstep2 (by positivity) (by positivity))
+  rw [hHU, hHF] at this
+  linarith
+
+/-- the integer lift of a congruence `d z = a + b x` -/
+lemma lift_cong (p : ℕ) [hp : Fact p.Prime] (j : ℕ) (x : (ZMod (p ^ j))ˣ) (x₀ : ℤ)
+    (hx₀ : (x₀ : ZMod (p ^ j)) = x) (z : (ZMod (p ^ j))ˣ) (a b d : ℤ)
+    (h : (d : ZMod (p ^ j)) * z = a + b * x) :
+    (p : ℤ) ^ j ∣ (a + b * x₀) - d * (((z : ZMod (p ^ j)).val : ℕ) : ℤ) := by
+  apply dvd_of_cast_eq_zero p j
+  have hz : ((((z : ZMod (p ^ j)).val : ℕ) : ℤ) : ZMod (p ^ j)) = z := L3L.lift_eq p j _
+  rw [Int.cast_sub, Int.cast_add, Int.cast_mul, Int.cast_mul, hz, hx₀, ← h]
+  ring
+
+lemma beta_ne_zero (hprim : F.IsPrimitive) (p : ℕ) [hp : Fact p.Prime] (j : ℕ) (hj : 1 ≤ j)
+    (x : (ZMod (p ^ j))ˣ) (x₀ : ℤ) (hx₀ : (x₀ : ZMod (p ^ j)) = x) (m : ℕ) (hmj : m ≤ j)
+    (hFx : (p : ℤ) ^ m ∣ F.eval x₀) {ι : Type*} (a b d : ι → ℤ) (zz : ι → (ZMod (p ^ j))ˣ)
+    (i : ι) (hS : (d i : ZMod (p ^ j)) * zz i = a i + b i * x) (hd0 : d i ≠ 0)
+    (hdm : |d i| < (p : ℤ) ^ m) : beta F a b d i ≠ 0 := by
+  intro h0
+  have hdK : (d i : Kf) ≠ 0 := Int.cast_ne_zero.mpr hd0
+  have h1 : (a i : Kf) + (b i : Kf) * AdjoinRoot.root (F.map (Int.castRingHom ℚ)) = 0 := by
+    unfold beta at h0
+    rcases div_eq_zero_iff.mp h0 with h | h
+    · exact h
+    · exact absurd h hdK
+  have h2 : aeval (AdjoinRoot.root (F.map (Int.castRingHom ℚ))) (C (a i) + C (b i) * X) = 0 := by
+    simp only [map_add, map_mul, aeval_C, aeval_X, algebraMap_int_eq, eq_intCast, map_intCast]
+    exact h1
+  have hdvd := (L3C.aeval_root_eq_zero_iff F hprim _).mp h2
+  have hpm : (p : ℤ) ^ m ∣ a i + b i * x₀ := by
+    have := (hFx.trans (eval_dvd hdvd (x := x₀)))
+    simpa using this
+  have hc := (pow_dvd_pow (p : ℤ) hmj).trans (lift_cong p j x x₀ hx₀ (zz i) (a i) (b i) (d i) hS)
+  have hdz : (p : ℤ) ^ m ∣ d i * (((zz i : ZMod (p ^ j)).val : ℕ) : ℤ) := by
+    have := dvd_sub hpm hc
+    simpa using this
+  exact L3L.lift_unit p j hj (zz i) (L3L.dvd_of_pow_dvd_mul p m _ _ hd0 hdm hdz)
+
+lemma beta_inj (hprim : F.IsPrimitive) (p : ℕ) [hp : Fact p.Prime] (j : ℕ) (hj : 1 ≤ j)
+    (x : (ZMod (p ^ j))ˣ) (x₀ : ℤ) (hx₀ : (x₀ : ZMod (p ^ j)) = x) (m : ℕ) (hmj : m ≤ j)
+    (hFx : (p : ℤ) ^ m ∣ F.eval x₀) (a b d : (ZMod (p ^ j))ˣ → ℤ) (z z' : (ZMod (p ^ j))ˣ)
+    (hz : z ∈ Delta p j) (hz' : z' ∈ Delta p j)
+    (hS : (d z : ZMod (p ^ j)) * z = a z + b z * x)
+    (hS' : (d z' : ZMod (p ^ j)) * z' = a z' + b z' * x) (hd0 : d z ≠ 0) (hd0' : d z' ≠ 0)
+    (hdm : |d z * d z'| < (p : ℤ) ^ m) (h : beta F a b d z = beta F a b d z') : z = z' := by
+  set θ := AdjoinRoot.root (F.map (Int.castRingHom ℚ))
+  have hdK : (d z : Kf) ≠ 0 := Int.cast_ne_zero.mpr hd0
+  have hdK' : (d z' : Kf) ≠ 0 := Int.cast_ne_zero.mpr hd0'
+  set V : ℤ[X] := C (d z') * (C (a z) + C (b z) * X) - C (d z) * (C (a z') + C (b z') * X)
+  have h2 : aeval θ V = 0 := by
+    simp only [V, map_sub, map_add, map_mul, aeval_C, aeval_X, algebraMap_int_eq, eq_intCast,
+      map_intCast]
+    unfold beta at h
+    rw [div_eq_div_iff hdK hdK'] at h
+    linear_combination h
+  have hdvd := (L3C.aeval_root_eq_zero_iff F hprim _).mp h2
+  have hpm : (p : ℤ) ^ m ∣ V.eval x₀ := hFx.trans (eval_dvd hdvd)
+  have hc := (pow_dvd_pow (p : ℤ) hmj).trans (lift_cong p j x x₀ hx₀ z _ _ _ hS)
+  have hc' := (pow_dvd_pow (p : ℤ) hmj).trans (lift_cong p j x x₀ hx₀ z' _ _ _ hS')
+  set z₀ : ℤ := (((z : ZMod (p ^ j)).val : ℕ) : ℤ)
+  set z₀' : ℤ := (((z' : ZMod (p ^ j)).val : ℕ) : ℤ)
+  have hdz : (p : ℤ) ^ m ∣ (d z * d z') * (z₀ - z₀') := by
+    have e : (d z * d z') * (z₀ - z₀') =
+        V.eval x₀ - d z' * ((a z + b z * x₀) - d z * z₀) +
+          d z * ((a z' + b z' * x₀) - d z' * z₀') := by
+      simp only [V, eval_sub, eval_mul, eval_C, eval_add, eval_X]; ring
+    rw [e]
+    exact dvd_add (dvd_sub hpm (dvd_mul_of_dvd_right hc _)) (dvd_mul_of_dvd_right hc' _)
+  exact L3L.eq_of_dvd_sub p j hj z z' hz hz'
+    (L3L.dvd_of_pow_dvd_mul p m _ _ (mul_ne_zero hd0 hd0') hdm hdz)
+
+end L3R
+
+namespace L3R
+open Polynomial L3A L3C L3L
+
+/-- the classes counted by height packing -/
+lemma card_le_packing (F : ℤ[X]) [hF : Fact (Irreducible (F.map (Int.castRingHom ℚ)))]
+    (hprim : F.IsPrimitive) (k : ℕ) (CH : ℝ)
+    (hpack : ∀ (K : Type) [Field K] [NumberField K], Module.finrank ℚ K ≤ k →
+      ∀ S : Finset K, (0 : K) ∉ S → mulRank (S : Set K) ≤ 2 → ∀ L : ℝ, 0 ≤ L →
+        (∀ x ∈ S, NumberField.absLogHeight₁ x ≤ L) → (S.card : ℝ) ≤ CH * (1 + L) ^ 2)
+    (p : ℕ) [hp : Fact p.Prime] (j : ℕ) (hj : 1 ≤ j) (x : (ZMod (p ^ j))ˣ) (x₀ : ℤ)
+    (hx₀ : (x₀ : ZMod (p ^ j)) = x) (m : ℕ) (hmj : m ≤ j) (hFx : (p : ℤ) ^ m ∣ F.eval x₀)
+    (hk : F.natDegree ≤ k)
+    (a b d : (ZMod (p ^ j))ˣ → ℤ) (S : Finset (ZMod (p ^ j))ˣ) (hSΔ : ∀ z ∈ S, z ∈ Delta p j)
+    (hS : ∀ z ∈ S, (d z : ZMod (p ^ j)) * z = a z + b z * x) (hd0 : ∀ z ∈ S, d z ≠ 0)
+    (H : ℝ) (hH : 1 ≤ H)
+    (hbd : ∀ z ∈ S, (|a z| : ℝ) ≤ H ∧ (|b z| : ℝ) ≤ H ∧ (|d z| : ℝ) ≤ H)
+    (hH2 : H ^ 2 < (p : ℝ) ^ m)
+    (E : ℕ) (hE : p - 1 < (E + 1) ^ 3)
+    (hbig : ((3 * E + 1) * (2 * (2 ^ (3 * E) * (2 * H) ^ (3 * E) * H ^ (3 * E)))) ^ k *
+      ((k + 1) * (2 ^ k * Mz F)) ^ (3 * E) < (p : ℝ) ^ m) :
+    (S.card : ℝ) ≤ CH * (1 + (Real.log 2 + 3 * Real.log H + Real.log (Mz F))) ^ 2 := by
+  classical
+  have hF0 : F ≠ 0 := fun h => hF.out.ne_zero (by rw [h, Polynomial.map_zero])
+  have hrank := rank_le_two F p j hj x x₀ hx₀ m hmj hFx k hk a b d S hSΔ hS hd0 H hH hbd E hE hbig
+  have hdm : ∀ z ∈ S, |d z| < (p : ℤ) ^ m := by
+    intro z hz
+    have h1 : (|d z| : ℝ) < (p : ℝ) ^ m := by
+      have := (hbd z hz).2.2; nlinarith
+    exact_mod_cast h1
+  have hdm2 : ∀ z ∈ S, ∀ z' ∈ S, |d z * d z'| < (p : ℤ) ^ m := by
+    intro z hz z' hz'
+    have h1 : (|d z * d z'| : ℝ) < (p : ℝ) ^ m := by
+      rw [abs_mul]
+      have := (hbd z hz).2.2; have := (hbd z' hz').2.2
+      calc (|(d z : ℝ)| * |(d z' : ℝ)|) ≤ H * H :=
+            mul_le_mul (by assumption) (by assumption) (abs_nonneg _) (by linarith)
+        _ = H ^ 2 := by ring
+        _ < _ := hH2
+    exact_mod_cast h1
+  have hinj : Set.InjOn (beta F a b d) S := by
+    intro z hz z' hz' h
+    exact beta_inj F hprim p j hj x x₀ hx₀ m hmj hFx a b d z z' (hSΔ z hz) (hSΔ z' hz')
+      (hS z hz) (hS z' hz') (hd0 z hz) (hd0 z' hz') (hdm2 z hz z' hz') h
+  have hcard : (S.image (beta F a b d)).card = S.card := Finset.card_image_of_injOn hinj
+  have h0 : (0 : AdjoinRoot (F.map (Int.castRingHom ℚ))) ∉ S.image (beta F a b d) := by
+    intro h
+    obtain ⟨z, hz, hz0⟩ := Finset.mem_image.mp h
+    exact beta_ne_zero F hprim p j hj x x₀ hx₀ m hmj hFx a b d id z (hS z hz) (hd0 z hz)
+      (hdm z hz) hz0
+  have hMF := one_le_Mz hF0
+  have hL0 : 0 ≤ Real.log 2 + 3 * Real.log H + Real.log (Mz F) := by
+    have := Real.log_nonneg hH; have := Real.log_nonneg hMF
+    have := Real.log_nonneg (by norm_num : (1 : ℝ) ≤ 2); linarith
+  rw [← hcard]
+  refine hpack _ (by rw [finrank_le]; exact hk) _ h0 hrank _ hL0 ?_
+  intro y hy
+  obtain ⟨z, hz, rfl⟩ := Finset.mem_image.mp hy
+  obtain ⟨ha, hb, hd⟩ := hbd z hz
+  exact height_beta hF0 (a z) (b z) (d z) H hH ha hb hd
+
+end L3R
+
+namespace L3B
+open Polynomial L3A
+
+/-- the key of the direction class of `(a, b)` -/
+def key (a b : ℤ) : Option ℚ := if b = 0 then none else some ((a : ℚ) / b)
+
+lemma roots_ell (a b : ℤ) (hab : b = 0 → a ≠ 0) :
+    (C (a : ℚ) + C (b : ℚ) * X).roots = if b = 0 then 0 else {((b : ℚ))⁻¹ * (-(a : ℚ))} := by
+  split_ifs with hb
+  · subst hb
+    simp only [Int.cast_zero, C_0, zero_mul, add_zero]
+    exact roots_C _
+  · have : C (a : ℚ) + C (b : ℚ) * X = C (b : ℚ) * X - C (-(a : ℚ)) := by
+      rw [C_neg]; ring
+    rw [this, roots_C_mul_X_sub_C _ (by exact_mod_cast hb)]
+
+lemma ell_ne_zero (a b : ℤ) (hab : b = 0 → a ≠ 0) : (C (a : ℚ) + C (b : ℚ) * X) ≠ 0 := by
+  intro h
+  have h0 := congrArg (fun f : ℚ[X] => f.coeff 0) h
+  have h1 := congrArg (fun f : ℚ[X] => f.coeff 1) h
+  simp only [coeff_add, coeff_C, coeff_C_mul, coeff_X, coeff_zero] at h0 h1
+  norm_num at h0 h1
+  exact hab (by exact_mod_cast h1) (by exact_mod_cast h0)
+
+lemma bind_roots {ι : Type*} [DecidableEq ι] (a b : ι → ℤ) (I : Multiset ι) :
+    (I.bind (fun z => if b z = 0 then (0 : Multiset ℚ) else {((b z : ℚ))⁻¹ * (-(a z : ℚ))})).map
+      (fun t => some (-t)) = (I.filter (fun z => b z ≠ 0)).map (fun z => key (a z) (b z)) := by
+  induction I using Multiset.induction_on with
+  | empty => simp
+  | cons z I ih =>
+    rw [Multiset.cons_bind, Multiset.map_add, ih, Multiset.filter_cons]
+    by_cases hb : b z = 0
+    · simp [hb]
+    · have : (b z : ℚ) ≠ 0 := by exact_mod_cast hb
+      rw [if_neg hb, if_pos hb, Multiset.map_singleton, Multiset.singleton_add,
+        Multiset.singleton_add, Multiset.map_cons]
+      congr 1
+      simp only [key, hb, if_false]
+      congr 1
+      field_simp
+
+/-- **`P ≠ 0`**: equal products of pairwise non-proportional linear forms come from equal
+multisets. -/
+lemma eq_of_prod_eq {ι : Type*} [DecidableEq ι] (a b : ι → ℤ)
+    (hn : Function.Injective (fun z => key (a z) (b z))) (hab : ∀ z, b z = 0 → a z ≠ 0)
+    (cI cJ : ℤ) (hcI : cI ≠ 0) (hcJ : cJ ≠ 0) (I J : Multiset ι)
+    (hcard : Multiset.card I = Multiset.card J)
+    (h : C cJ * (I.map (fun z => C (a z) + C (b z) * X)).prod =
+      C cI * (J.map (fun z => C (a z) + C (b z) * X)).prod) : I = J := by
+  have hq := congrArg (Polynomial.map (Int.castRingHom ℚ)) h
+  simp only [Polynomial.map_mul, Polynomial.map_multiset_prod, Multiset.map_map,
+    Function.comp_def, Polynomial.map_add, Polynomial.map_C, Polynomial.map_X,
+    Int.coe_castRingHom] at hq
+  have hr := congrArg Polynomial.roots hq
+  have h0 : ∀ K : Multiset ι, (0 : ℚ[X]) ∉ K.map (fun z => C ((a z : ℤ) : ℚ) + C ((b z : ℤ) : ℚ) * X) := by
+    intro K hK
+    obtain ⟨z, -, hz⟩ := Multiset.mem_map.mp hK
+    exact ell_ne_zero (a z) (b z) (hab z) hz
+  rw [roots_C_mul _ (by exact_mod_cast hcJ), roots_C_mul _ (by exact_mod_cast hcI),
+    roots_multiset_prod _ (h0 I), roots_multiset_prod _ (h0 J), Multiset.bind_map,
+    Multiset.bind_map] at hr
+  simp only [fun z => roots_ell (a z) (b z) (hab z)] at hr
+  have hf := congrArg (Multiset.map (fun t : ℚ => some (-t))) hr
+  rw [bind_roots, bind_roots] at hf
+  have hfil : I.filter (fun z => b z ≠ 0) = J.filter (fun z => b z ≠ 0) := Multiset.map_injective hn hf
+  have hfil0 : I.filter (fun z => ¬ b z ≠ 0) = J.filter (fun z => ¬ b z ≠ 0) := by
+    have hc : Multiset.card (I.filter (fun z => ¬ b z ≠ 0)) =
+        Multiset.card (J.filter (fun z => ¬ b z ≠ 0)) := by
+      have e1 := congrArg Multiset.card (Multiset.filter_add_not (fun z => b z ≠ 0) I)
+      have e2 := congrArg Multiset.card (Multiset.filter_add_not (fun z => b z ≠ 0) J)
+      rw [Multiset.card_add] at e1 e2
+      rw [hfil] at e1
+      omega
+    by_cases hw : ∃ w, b w = 0
+    · obtain ⟨w, hw⟩ := hw
+      have hall : ∀ K : Multiset ι, ∀ y ∈ K.filter (fun z => ¬ b z ≠ 0), y = w := by
+        intro K y hy
+        have hy0 : b y = 0 := by simpa using (Multiset.mem_filter.mp hy).2
+        exact hn (by simp [key, hy0, hw])
+      rw [Multiset.eq_replicate.mpr ⟨rfl, hall I⟩, Multiset.eq_replicate.mpr ⟨rfl, hall J⟩, hc]
+    · push_neg at hw
+      rw [Multiset.filter_eq_nil.mpr (fun z _ => by simpa using hw z),
+        Multiset.filter_eq_nil.mpr (fun z _ => by simpa using hw z)]
+  rw [← Multiset.filter_add_not (fun z => b z ≠ 0) I, ← Multiset.filter_add_not (fun z => b z ≠ 0) J,
+    hfil, hfil0]
+
+lemma Mz_multiset_prod (s : Multiset ℤ[X]) : Mz s.prod = (s.map Mz).prod := by
+  induction s using Multiset.induction_on with
+  | empty => simp [Mz]
+  | cons f s ih => rw [Multiset.prod_cons, Mz_mul, ih, Multiset.map_cons, Multiset.prod_cons]
+
+lemma prod_le_pow {α : Type*} (s : Multiset α) (f : α → ℝ) (c : ℝ)
+    (h : ∀ y ∈ s, 0 ≤ f y ∧ f y ≤ c) : (s.map f).prod ≤ c ^ Multiset.card s := by
+  induction s using Multiset.induction_on with
+  | empty => simp
+  | cons y s ih =>
+    rw [Multiset.map_cons, Multiset.prod_cons, Multiset.card_cons, pow_succ, mul_comm (c ^ _)]
+    have hy := h y (Multiset.mem_cons_self _ _)
+    have ih' := ih fun z hz => h z (Multiset.mem_cons_of_mem hz)
+    have h0 : 0 ≤ (s.map f).prod := Multiset.prod_nonneg fun t ht => by
+      obtain ⟨z, hz, rfl⟩ := Multiset.mem_map.mp ht
+      exact (h z (Multiset.mem_cons_of_mem hz)).1
+    exact mul_le_mul hy.2 ih' h0 (hy.1.trans hy.2)
+
+/-- the bound for one of the two products forming `P` -/
+lemma half_bound {ι : Type*} (a b d : ι → ℤ) (H : ℝ) (hH : 1 ≤ H)
+    (hbd : ∀ z, (|a z| : ℝ) ≤ H ∧ (|b z| : ℝ) ≤ H ∧ (|d z| : ℝ) ≤ H) (I J : Multiset ι) (k : ℕ)
+    (hI : Multiset.card I = k) (hJ : Multiset.card J = k) :
+    (C (J.map d).prod * (I.map (fun z => C (a z) + C (b z) * X)).prod).natDegree ≤ k ∧
+      ∀ t, (|(C (J.map d).prod * (I.map (fun z => C (a z) + C (b z) * X)).prod).coeff t| : ℝ) ≤
+        2 ^ k * ((2 * H) ^ k * H ^ k) := by
+  have hdeg : (C (J.map d).prod * (I.map (fun z => C (a z) + C (b z) * X)).prod).natDegree ≤ k := by
+    refine (natDegree_C_mul_le _ _).trans ((natDegree_multiset_prod_le _).trans ?_)
+    rw [Multiset.map_map]
+    have := Multiset.sum_le_card_nsmul (I.map ((fun f : ℤ[X] => f.natDegree) ∘
+      (fun z => C (a z) + C (b z) * X))) 1 (by
+        intro y hy
+        obtain ⟨z, -, rfl⟩ := Multiset.mem_map.mp hy
+        exact natDegree_ell_le _ _)
+    rw [Multiset.card_map, hI, smul_eq_mul, mul_one] at this
+    exact this
+  refine ⟨hdeg, fun t => (abs_coeff_le_Mz _ t).trans ?_⟩
+  have hM : Mz (C (J.map d).prod * (I.map (fun z => C (a z) + C (b z) * X)).prod) ≤
+      (2 * H) ^ k * H ^ k := by
+    rw [Mz_mul, Mz_multiset_prod, Mz_C, Multiset.map_map]
+    have h1 : (I.map (Mz ∘ fun z => C (a z) + C (b z) * X)).prod ≤ (2 * H) ^ k := by
+      rw [← hI, ← Multiset.card_map (Mz ∘ fun z => C (a z) + C (b z) * X) I]
+      have := prod_le_pow (I.map (Mz ∘ fun z => C (a z) + C (b z) * X)) id (2 * H) (by
+        intro y hy
+        obtain ⟨z, -, rfl⟩ := Multiset.mem_map.mp hy
+        refine ⟨Mz_nonneg _, ?_⟩
+        have := Mz_linear (a z) (b z)
+        push_cast at this
+        simp only [Function.comp, id]
+        linarith [(hbd z).1, (hbd z).2.1])
+      simpa using this
+    have h2 : (|((J.map d).prod : ℤ)| : ℝ) ≤ H ^ k := by
+      rw [← hJ]
+      have : (|((J.map d).prod : ℤ)| : ℝ) = (J.map (fun z => (|d z| : ℝ))).prod := by
+        rw [Int.cast_multiset_prod, Multiset.map_map]
+        clear h1 hdeg hbd hJ
+        induction J using Multiset.induction_on with
+        | empty => simp
+        | cons y J ih =>
+          simp only [Multiset.map_cons, Multiset.prod_cons, abs_mul]
+          simp at ih ⊢
+          exact Or.inl (by simpa [Function.comp_def] using ih)
+      rw [this]
+      exact prod_le_pow J _ H fun z _ => ⟨abs_nonneg _, (hbd z).2.2⟩
+    rw [mul_comm]
+    have h0 : 0 ≤ (I.map (Mz ∘ fun z => C (a z) + C (b z) * X)).prod :=
+      Multiset.prod_nonneg fun t ht => by
+        obtain ⟨z, -, rfl⟩ := Multiset.mem_map.mp ht
+        exact Mz_nonneg _
+    push_cast at h2 ⊢
+    exact mul_le_mul h1 h2 (abs_nonneg _) (by positivity)
+  exact mul_le_mul (pow_le_pow_right₀ (by norm_num) hdeg) hM (Mz_nonneg _) (by positivity)
+
+/-- **dichotomy**: either the `k`-fold products of the selected residues are distinct, or a
+nonzero integer polynomial of degree `≤ k` with small coefficients vanishes at `x` modulo `q`. -/
+lemma dichotomy (p : ℕ) [hp : Fact p.Prime] (j : ℕ) (hj : 1 ≤ j) (x : (ZMod (p ^ j))ˣ) (x₀ : ℤ)
+    (hx₀ : (x₀ : ZMod (p ^ j)) = x) (a b d : (ZMod (p ^ j))ˣ → ℤ) (S : Finset (ZMod (p ^ j))ˣ)
+    (hSΔ : ∀ z ∈ S, z ∈ Delta p j) (hS : ∀ z ∈ S, (d z : ZMod (p ^ j)) * z = a z + b z * x)
+    (hd0 : ∀ z ∈ S, d z ≠ 0) (hab : ∀ z ∈ S, b z = 0 → a z ≠ 0)
+    (hn : Set.InjOn (fun z => key (a z) (b z)) S) (H : ℝ) (hH : 1 ≤ H)
+    (hbd : ∀ z ∈ S, (|a z| : ℝ) ≤ H ∧ (|b z| : ℝ) ≤ H ∧ (|d z| : ℝ) ≤ H) (k : ℕ) (hk : 1 ≤ k) :
+    (S.card : ℝ) ^ k ≤ k.factorial * ((p - 1 : ℕ) : ℝ) ∨
+      ∃ P : ℤ[X], P ≠ 0 ∧ P.natDegree ≤ k ∧
+        (∀ t, (|P.coeff t| : ℝ) ≤ 2 * (2 ^ k * ((2 * H) ^ k * H ^ k))) ∧
+        (p : ℤ) ^ j ∣ P.eval x₀ := by
+  classical
+  set ι := {z // z ∈ S}
+  let a' : ι → ℤ := fun z => a z.1
+  let b' : ι → ℤ := fun z => b z.1
+  let d' : ι → ℤ := fun z => d z.1
+  let π : Sym ι k → Delta p j := fun I =>
+    ⟨((I : Multiset ι).map (fun z => z.1)).prod, Subgroup.multiset_prod_mem _ _ (by
+      intro y hy
+      obtain ⟨z, -, rfl⟩ := Multiset.mem_map.mp hy
+      exact hSΔ _ z.2)⟩
+  by_cases hinj : Function.Injective π
+  · left
+    have hc := Fintype.card_le_of_injective π hinj
+    rw [Sym.card_sym_eq_choose, ← Nat.card_eq_fintype_card (α := Delta p j),
+      card_Delta p j hj (delta_reduction_bijective p 1 j le_rfl hj), Fintype.card_coe] at hc
+    have h1 := Nat.pow_le_choose (α := ℝ) k (S.card + k - 1)
+    rw [show S.card + k - 1 + 1 - k = S.card by omega] at h1
+    have h2 : ((S.card + k - 1).choose k : ℝ) ≤ ((p - 1 : ℕ) : ℝ) := by exact_mod_cast hc
+    have hf : (0 : ℝ) < k.factorial := by exact_mod_cast Nat.factorial_pos k
+    rw [div_le_iff₀ hf] at h1
+    nlinarith
+  · right
+    obtain ⟨I, J, hIJ, hπ⟩ : ∃ I J, I ≠ J ∧ π I = π J := by
+      by_contra h
+      push_neg at h
+      exact hinj fun I J e => by_contra fun hne => h I J hne e
+    have hπ' : ((I : Multiset ι).map (fun z => ((z.1 : (ZMod (p ^ j))ˣ) : ZMod (p ^ j)))).prod =
+        ((J : Multiset ι).map (fun z => ((z.1 : (ZMod (p ^ j))ˣ) : ZMod (p ^ j)))).prod := by
+      have := congrArg (fun u : Delta p j => Units.coeHom (ZMod (p ^ j)) (u : (ZMod (p ^ j))ˣ)) hπ
+      simp only [π] at this
+      rw [map_multiset_prod, map_multiset_prod, Multiset.map_map, Multiset.map_map] at this
+      exact this
+    set cI := ((I : Multiset ι).map d').prod
+    set cJ := ((J : Multiset ι).map d').prod
+    set AI := ((I : Multiset ι).map (fun z => C (a' z) + C (b' z) * X)).prod
+    set AJ := ((J : Multiset ι).map (fun z => C (a' z) + C (b' z) * X)).prod
+    refine ⟨C cJ * AI - C cI * AJ, ?_, ?_, ?_, ?_⟩
+    · intro h0
+      have hcI : cI ≠ 0 := Multiset.prod_ne_zero fun h => by
+        obtain ⟨z, -, hz⟩ := Multiset.mem_map.mp h
+        exact hd0 _ z.2 hz
+      have hcJ : cJ ≠ 0 := Multiset.prod_ne_zero fun h => by
+        obtain ⟨z, -, hz⟩ := Multiset.mem_map.mp h
+        exact hd0 _ z.2 hz
+      have hinjι : Function.Injective (fun z : ι => key (a' z) (b' z)) :=
+        fun z z' h => Subtype.ext (hn z.2 z'.2 h)
+      have := eq_of_prod_eq a' b' hinjι (fun z => hab _ z.2) cI cJ hcI hcJ I J
+        (by rw [Sym.card_coe, Sym.card_coe]) (sub_eq_zero.mp h0)
+      exact hIJ (Sym.coe_injective this)
+    · have h1 := (half_bound a' b' d' H hH (fun z => hbd _ z.2) I J k I.2
+        J.2).1
+      have h2 := (half_bound a' b' d' H hH (fun z => hbd _ z.2) J I k J.2
+        I.2).1
+      exact (natDegree_sub_le _ _).trans (max_le h1 h2)
+    · intro t
+      have h1 := (half_bound a' b' d' H hH (fun z => hbd _ z.2) I J k I.2
+        J.2).2 t
+      have h2 := (half_bound a' b' d' H hH (fun z => hbd _ z.2) J I k J.2
+        I.2).2 t
+      rw [coeff_sub]
+      push_cast
+      refine (abs_sub _ _).trans ?_
+      linarith
+    · apply L3L.dvd_of_cast_eq_zero p j
+      rw [L3L.eval_cast, hx₀]
+      have hl : ∀ K : Multiset ι, aeval (x : ZMod (p ^ j))
+          (K.map (fun z => C (a' z) + C (b' z) * X)).prod =
+          (K.map (fun z => (d' z : ZMod (p ^ j)))).prod *
+            (K.map (fun z => ((z.1 : (ZMod (p ^ j))ˣ) : ZMod (p ^ j)))).prod := by
+        intro K
+        rw [map_multiset_prod, Multiset.map_map, ← Multiset.prod_map_mul]
+        congr 1
+        refine Multiset.map_congr rfl fun z _ => ?_
+        simp only [Function.comp, map_add, map_mul, aeval_C, aeval_X, algebraMap_int_eq,
+          eq_intCast, map_intCast]
+        exact (hS _ z.2).symm
+      have hc : ∀ K : Multiset ι, ((K.map d').prod : ZMod (p ^ j)) =
+          (K.map (fun z => (d' z : ZMod (p ^ j)))).prod := by
+        intro K; rw [Int.cast_multiset_prod, Multiset.map_map]; rfl
+      rw [map_sub, map_mul, map_mul, aeval_C, aeval_C, algebraMap_int_eq, eq_intCast,
+        eq_intCast, hl, hl, hc, hc, hπ']
+      ring
+
+/-- **classes**: choose one triple per direction class; each class embeds into `R_{B₂}` via
+`z ↦ z/s`. -/
+lemma classes (p : ℕ) [hp : Fact p.Prime] (j : ℕ) (hj : 2 ≤ j) (x : (ZMod (p ^ j))ˣ)
+    (a b d : (ZMod (p ^ j))ˣ → ℤ) (T : Finset (ZMod (p ^ j))ˣ)
+    (hTΔ : ∀ z ∈ T, z ∈ Delta p j) (hT : ∀ z ∈ T, (d z : ZMod (p ^ j)) * z = a z + b z * x)
+    (hd0 : ∀ z ∈ T, d z ≠ 0) (hab : ∀ z ∈ T, b z = 0 → a z ≠ 0) (H B₂ : ℝ)
+    (hbd : ∀ z ∈ T, (|a z| : ℝ) ≤ H ∧ (|b z| : ℝ) ≤ H ∧ (|d z| : ℝ) ≤ H)
+    (hH2 : H ^ 2 ≤ (p : ℝ) ^ B₂) (hB₂ : (p : ℝ) ^ B₂ < (p : ℝ) ^ (j - j / 2)) :
+    ∃ S ⊆ T, Set.InjOn (fun z => key (a z) (b z)) S ∧
+      T.card ≤ S.card * (Up4B.RB p j B₂).card := by
+  classical
+  let κ := fun z => key (a z) (b z)
+  let D := T.image κ
+  have hσ : ∀ w, ∃ z, w ∈ D → z ∈ T ∧ κ z = w := by
+    intro w
+    by_cases hw : w ∈ D
+    · obtain ⟨z, hz, hzw⟩ := Finset.mem_image.mp hw
+      exact ⟨z, fun _ => ⟨hz, hzw⟩⟩
+    · exact ⟨1, fun h => absurd h hw⟩
+  choose σ hσ using hσ
+  have hσinj : Set.InjOn σ D := by
+    intro w hw w' hw' h
+    rw [← (hσ w hw).2, ← (hσ w' hw').2, h]
+  refine ⟨D.image σ, ?_, ?_, ?_⟩
+  · intro z hz
+    obtain ⟨w, hw, rfl⟩ := Finset.mem_image.mp hz
+    exact (hσ w hw).1
+  · intro z hz z' hz' h
+    obtain ⟨w, hw, rfl⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hz)
+    obtain ⟨w', hw', rfl⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hz')
+    have h' : κ (σ w) = κ (σ w') := h
+    rw [(hσ w hw).2, (hσ w' hw').2] at h'
+    rw [h']
+  rw [Finset.card_image_of_injOn hσinj]
+  rw [Finset.card_eq_sum_card_fiberwise (f := κ) (t := D) (fun z hz => Finset.mem_image_of_mem κ hz)]
+  calc ∑ w ∈ D, (T.filter (fun z => κ z = w)).card ≤ ∑ _w ∈ D, (Up4B.RB p j B₂).card := by
+        refine Finset.sum_le_sum fun w hw => ?_
+        obtain ⟨hvT, hvw⟩ := hσ w hw
+        generalize σ w = v at hvT hvw
+        refine Finset.card_le_card_of_injOn (fun z => Up4B.red p j (z * v⁻¹)) ?_ ?_
+        · intro z hz
+          obtain ⟨hzT, hzw⟩ := Finset.mem_filter.mp hz
+          have hzv : κ z = κ v := hzw.trans hvw.symm
+          have hmem : z * v⁻¹ ∈ Delta p j := mul_mem (hTΔ z hzT) (inv_mem (hTΔ v hvT))
+          simp only [Finset.coe_filter, Up4B.RB, Finset.mem_coe, Finset.mem_filter,
+            Finset.mem_univ, true_and]
+          refine ⟨Up4B.red_mem p j _ hmem, ?_⟩
+          show HasRepOfHeight p (j / 2) (Up4B.red p j (z * v⁻¹)) ((p : ℝ) ^ B₂)
+          have hz := hT z hzT
+          have hv := hT v hvT
+          obtain ⟨haz, hbz, hdz⟩ := hbd z hzT
+          obtain ⟨hav, hbv, hdv⟩ := hbd v hvT
+          have hHp : H < (p : ℝ) ^ (j - j / 2) := by
+            have : H ≤ H ^ 2 ∨ H < 1 := by
+              by_cases h1 : 1 ≤ H
+              · left; nlinarith
+              · right; linarith
+            rcases this with h1 | h1
+            · linarith
+            · have : (1 : ℝ) ≤ (p : ℝ) ^ (j - j / 2) :=
+                one_le_pow₀ (by exact_mod_cast hp.out.one_lt.le)
+              linarith
+          have hH0 : 0 ≤ H := (abs_nonneg _).trans haz
+          have hmul : ∀ s t : ℤ, (|s| : ℝ) ≤ H → (|t| : ℝ) ≤ H → |((s * t : ℤ) : ℝ)| ≤ (p : ℝ) ^ B₂ := by
+            intro s t hs ht
+            push_cast
+            rw [abs_mul]
+            calc |(s : ℝ)| * |(t : ℝ)| ≤ H * H := mul_le_mul hs ht (abs_nonneg _) hH0
+              _ = H ^ 2 := by ring
+              _ ≤ _ := hH2
+          by_cases hb : b z = 0
+          · have hbv0 : b v = 0 := by
+              by_contra hbv0
+              have h' : key (a z) (b z) = key (a v) (b v) := hzv
+              unfold key at h'
+              rw [if_pos hb, if_neg hbv0] at h'
+              exact Option.some_ne_none _ h'.symm
+            refine Up4C.ratio_rep p j z v (a v * d z) (a z * d v)
+              (mul_ne_zero (hab v hvT hbv0) (hd0 z hzT)) (mul_ne_zero (hab z hzT hb) (hd0 v hvT))
+              ((p : ℝ) ^ B₂)
+              (hmul _ _ hav hdz) (hmul _ _ haz hdv) hB₂ ?_
+            rw [hb] at hz; rw [hbv0] at hv
+            push_cast
+            rw [mul_assoc, hz, mul_assoc, hv]
+            push_cast; ring
+          · have hbv0 : b v ≠ 0 := by
+              intro hbv0
+              have h' : key (a z) (b z) = key (a v) (b v) := hzv
+              unfold key at h'
+              rw [if_neg hb, if_pos hbv0] at h'
+              exact Option.some_ne_none _ h'
+            have hrat : ((a z : ℚ) / b z) = (a v : ℚ) / b v := by
+              have h' : key (a z) (b z) = key (a v) (b v) := hzv
+              unfold key at h'
+              rw [if_neg hb, if_neg hbv0] at h'
+              exact Option.some_injective _ h'
+            have hcross : a z * b v = a v * b z := by
+              rw [div_eq_div_iff (by exact_mod_cast hb) (by exact_mod_cast hbv0)] at hrat
+              exact_mod_cast hrat
+            refine Up4C.ratio_rep p j z v (b v * d z) (b z * d v)
+              (mul_ne_zero hbv0 (hd0 z hzT)) (mul_ne_zero hb (hd0 v hvT)) ((p : ℝ) ^ B₂)
+              (hmul _ _ hbv hdz) (hmul _ _ hbz hdv) hB₂ ?_
+            push_cast
+            rw [mul_assoc, hz, mul_assoc, hv]
+            have hc : ((a z : ℤ) : ZMod (p ^ j)) * (b v : ZMod (p ^ j)) =
+                (a v : ZMod (p ^ j)) * (b z : ZMod (p ^ j)) := by
+              have := congrArg (fun t : ℤ => (t : ZMod (p ^ j))) hcross
+              push_cast at this
+              exact this
+            linear_combination hc
+        · intro z hz z' hz' h
+          have hzT := (Finset.mem_filter.mp hz).1
+          have hz'T := (Finset.mem_filter.mp hz').1
+          have hm := Up4B.red_injOn p j hj (mul_mem (hTΔ z hzT) (inv_mem (hTΔ v hvT)))
+            (mul_mem (hTΔ z' hz'T) (inv_mem (hTΔ v hvT))) h
+          simpa using hm
+    _ = D.card * (Up4B.RB p j B₂).card := by rw [Finset.sum_const, smul_eq_mul]
+
+end L3B
+
+namespace L3D
+open Polynomial
+
+lemma two_le_pow (p : ℕ) (hp : 2 ≤ p) (n : ℕ) : (2 : ℝ) ^ n ≤ (p : ℝ) ^ n :=
+  pow_le_pow_left₀ (by norm_num) (by exact_mod_cast hp) n
+
+lemma succ_le_pow (p : ℕ) (hp : 2 ≤ p) (n : ℕ) : ((n : ℝ) + 1) ≤ (p : ℝ) ^ n := by
+  have h : n + 1 ≤ 2 ^ n := Nat.lt_two_pow_self
+  have h' : ((n : ℝ) + 1) ≤ (2 : ℝ) ^ n := by exact_mod_cast h
+  exact h'.trans (two_le_pow p hp n)
+
+/-- the coefficient bound of `P` as a power of `p` -/
+lemma HP_le (p : ℕ) (hp : 2 ≤ p) (k B' : ℕ) :
+    2 * (2 ^ k * ((2 * (p : ℝ) ^ B') ^ k * ((p : ℝ) ^ B') ^ k)) ≤
+      (p : ℝ) ^ (1 + 2 * k + 2 * k * B') := by
+  have hp' : (2 : ℝ) ≤ p := by exact_mod_cast hp
+  have h1 : (2 : ℝ) ^ k ≤ (p : ℝ) ^ k := two_le_pow p hp k
+  have h2 : (2 * (p : ℝ) ^ B') ^ k ≤ ((p : ℝ) ^ (B' + 1)) ^ k := by
+    refine pow_le_pow_left₀ (by positivity) ?_ _
+    have : (0 : ℝ) ≤ (p : ℝ) ^ B' := by positivity
+    rw [pow_succ]; nlinarith
+  calc 2 * (2 ^ k * ((2 * (p : ℝ) ^ B') ^ k * ((p : ℝ) ^ B') ^ k))
+      ≤ (p : ℝ) * ((p : ℝ) ^ k * (((p : ℝ) ^ (B' + 1)) ^ k * ((p : ℝ) ^ B') ^ k)) := by
+        gcongr
+    _ = (p : ℝ) ^ (1 + 2 * k + 2 * k * B') := by ring
+
+/-- the resultant bound as a power of `p` -/
+lemma hbig_le (p : ℕ) (hp : 2 ≤ p) (k B' E : ℕ) (MF : ℝ) (hMF0 : 0 ≤ MF)
+    (hMF : MF ≤ (p : ℝ) ^ (1 + 3 * k + 2 * k * B')) :
+    ((3 * E + 1) * (2 * (2 ^ (3 * E) * (2 * (p : ℝ) ^ B') ^ (3 * E) * ((p : ℝ) ^ B') ^ (3 * E)))) ^ k *
+      ((k + 1) * (2 ^ k * MF)) ^ (3 * E) ≤
+      (p : ℝ) ^ (k + E * (k * (9 + 6 * B') + 6 * k + 3 * (1 + 3 * k + 2 * k * B'))) := by
+  have hp' : (2 : ℝ) ≤ p := by exact_mod_cast hp
+  have e1 : ((3 * E + 1 : ℕ) : ℝ) ≤ (p : ℝ) ^ (3 * E) := by
+    have := succ_le_pow p hp (3 * E); push_cast at this ⊢; linarith
+  push_cast at e1
+  have e2 : (2 : ℝ) ^ (3 * E) ≤ (p : ℝ) ^ (3 * E) := two_le_pow p hp _
+  have e3 : (2 * (p : ℝ) ^ B') ^ (3 * E) ≤ ((p : ℝ) ^ (B' + 1)) ^ (3 * E) := by
+    refine pow_le_pow_left₀ (by positivity) ?_ _
+    have : (0 : ℝ) ≤ (p : ℝ) ^ B' := by positivity
+    rw [pow_succ]; nlinarith
+  have e4 : ((k : ℝ) + 1) ≤ (p : ℝ) ^ k := succ_le_pow p hp k
+  have e5 : (2 : ℝ) ^ k ≤ (p : ℝ) ^ k := two_le_pow p hp k
+  calc ((3 * E + 1) * (2 * (2 ^ (3 * E) * (2 * (p : ℝ) ^ B') ^ (3 * E) *
+        ((p : ℝ) ^ B') ^ (3 * E)))) ^ k * ((k + 1) * (2 ^ k * MF)) ^ (3 * E)
+      ≤ ((p : ℝ) ^ (3 * E) * ((p : ℝ) * ((p : ℝ) ^ (3 * E) * ((p : ℝ) ^ (B' + 1)) ^ (3 * E) *
+        ((p : ℝ) ^ B') ^ (3 * E)))) ^ k *
+        ((p : ℝ) ^ k * ((p : ℝ) ^ k * (p : ℝ) ^ (1 + 3 * k + 2 * k * B'))) ^ (3 * E) := by
+        gcongr
+    _ = _ := by ring
+
+end L3D
+
+namespace L3D
+open Polynomial L3A L3B L3C L3L L3R
+
+/-- **Lemma 3, fixed `p` and `j`**: the set splits into classes, and the classes are few. -/
+lemma core (p : ℕ) [hp : Fact p.Prime] (j : ℕ) (x : (ZMod (p ^ j))ˣ) (B : ℝ) (B' k : ℕ)
+    (hk : 1 ≤ k) (hBB' : B ≤ B') (CH : ℝ)
+    (hpack : ∀ (K : Type) [Field K] [NumberField K], Module.finrank ℚ K ≤ k →
+      ∀ S : Finset K, (0 : K) ∉ S → mulRank (S : Set K) ≤ 2 → ∀ L : ℝ, 0 ≤ L →
+        (∀ x ∈ S, NumberField.absLogHeight₁ x ≤ L) → (S.card : ℝ) ≤ CH * (1 + L) ^ 2)
+    (hjJ : 4 * k * (k + 1) + 4 * k * (2 * B' + 1) + 2 * (1 + k + 2 * k * B') + 4 * B' + 2 < j)
+    (hE : p - 1 < (j / (4 * k * (k * (9 + 6 * B') + 6 * k + 3 * (1 + 3 * k + 2 * k * B'))) + 1) ^ 3) :
+    ∃ S : Finset (ZMod (p ^ j))ˣ,
+      ((Finset.univ.filter (fun z : (ZMod (p ^ j))ˣ => z ∈ Delta p j ∧
+        ∃ a b d : ℤ, (d : ZMod (p ^ j)) * (z : ZMod (p ^ j)) = a + b * (x : ZMod (p ^ j)) ∧
+          0 < |d| ∧ (|d| : ℝ) ≤ (p : ℝ) ^ B ∧ (|a| : ℝ) ≤ (p : ℝ) ^ B ∧
+          (|b| : ℝ) ≤ (p : ℝ) ^ B)).card ≤ S.card * (Up4B.RB p j ((2 * B' : ℕ) : ℝ)).card) ∧
+      ((S.card : ℝ) ^ k ≤ k.factorial * ((p - 1 : ℕ) : ℝ) ∨
+        (S.card : ℝ) ≤ CH * (1 + (Real.log 2 + 3 * Real.log ((p : ℝ) ^ B') +
+          Real.log ((p : ℝ) ^ (1 + 3 * k + 2 * k * B')))) ^ 2) := by
+  classical
+  have hpp := hp.out
+  have hp2 : 2 ≤ p := hpp.two_le
+  have hp1 : (1 : ℝ) ≤ p := by exact_mod_cast hpp.one_lt.le
+  have hj1 : 1 ≤ j := by omega
+  have hj2 : 2 ≤ j := by omega
+  set G := k * (9 + 6 * B') + 6 * k + 3 * (1 + 3 * k + 2 * k * B') with hG
+  set H : ℝ := (p : ℝ) ^ B' with hH
+  have hH1 : 1 ≤ H := one_le_pow₀ hp1
+  have hpBH : (p : ℝ) ^ B ≤ H := by
+    rw [hH, ← Real.rpow_natCast]; exact Real.rpow_le_rpow_of_exponent_le hp1 hBB'
+  set T := Finset.univ.filter (fun z : (ZMod (p ^ j))ˣ => z ∈ Delta p j ∧
+        ∃ a b d : ℤ, (d : ZMod (p ^ j)) * (z : ZMod (p ^ j)) = a + b * (x : ZMod (p ^ j)) ∧
+          0 < |d| ∧ (|d| : ℝ) ≤ (p : ℝ) ^ B ∧ (|a| : ℝ) ≤ (p : ℝ) ^ B ∧
+          (|b| : ℝ) ≤ (p : ℝ) ^ B) with hT
+  have hex : ∀ z, ∃ t : ℤ × ℤ × ℤ, z ∈ T → (z ∈ Delta p j ∧
+      (t.2.2 : ZMod (p ^ j)) * (z : ZMod (p ^ j)) = t.1 + t.2.1 * (x : ZMod (p ^ j)) ∧
+      0 < |t.2.2| ∧ (|t.2.2| : ℝ) ≤ (p : ℝ) ^ B ∧ (|t.1| : ℝ) ≤ (p : ℝ) ^ B ∧
+      (|t.2.1| : ℝ) ≤ (p : ℝ) ^ B) := by
+    intro z
+    by_cases hz : z ∈ T
+    · obtain ⟨hzΔ, a, b, d, h⟩ := (Finset.mem_filter.mp hz).2
+      exact ⟨(a, b, d), fun _ => ⟨hzΔ, h⟩⟩
+    · exact ⟨(0, 0, 0), fun h => absurd h hz⟩
+  choose t ht using hex
+  set a : (ZMod (p ^ j))ˣ → ℤ := fun z => (t z).1
+  set b : (ZMod (p ^ j))ˣ → ℤ := fun z => (t z).2.1
+  set d : (ZMod (p ^ j))ˣ → ℤ := fun z => (t z).2.2
+  have hTΔ : ∀ z ∈ T, z ∈ Delta p j := fun z hz => (ht z hz).1
+  have hTc : ∀ z ∈ T, (d z : ZMod (p ^ j)) * z = a z + b z * x := fun z hz => (ht z hz).2.1
+  have hTd : ∀ z ∈ T, d z ≠ 0 := fun z hz => abs_pos.mp (ht z hz).2.2.1
+  have hTb : ∀ z ∈ T, (|a z| : ℝ) ≤ H ∧ (|b z| : ℝ) ≤ H ∧ (|d z| : ℝ) ≤ H := fun z hz =>
+    ⟨(ht z hz).2.2.2.2.1.trans hpBH, (ht z hz).2.2.2.2.2.trans hpBH,
+      (ht z hz).2.2.2.1.trans hpBH⟩
+  have hHj : ∀ n : ℕ, B' < n → H < (p : ℝ) ^ n := fun n hn =>
+    pow_lt_pow_right₀ (by exact_mod_cast hpp.one_lt) hn
+  have hTab : ∀ z ∈ T, b z = 0 → a z ≠ 0 := by
+    intro z hz hb ha
+    have h := hTc z hz
+    rw [hb, ha] at h
+    simp only [Int.cast_zero, zero_mul, add_zero] at h
+    have h0 : ((d z : ℤ) : ZMod (p ^ j)) = 0 := (Units.mul_left_eq_zero z).mp h
+    have hdv := dvd_of_cast_eq_zero p j _ h0
+    have hle := Int.le_of_dvd (abs_pos.mpr (hTd z hz)) ((dvd_abs _ _).mpr hdv)
+    have hle' : (p : ℝ) ^ j ≤ |(d z : ℝ)| := by exact_mod_cast hle
+    have := hHj j (by omega)
+    linarith [(hTb z hz).2.2]
+  -- classes
+  obtain ⟨S, hST, hSinj, hTS⟩ := classes p j hj2 x a b d T hTΔ hTc hTd hTab H ((2 * B' : ℕ) : ℝ)
+    hTb (by rw [Real.rpow_natCast, hH, ← pow_mul, mul_comm]) (by
+      rw [Real.rpow_natCast]
+      exact pow_lt_pow_right₀ (by exact_mod_cast hpp.one_lt) (by omega))
+  refine ⟨S, hTS, ?_⟩
+  -- dichotomy
+  set x₀ : ℤ := (((x : ZMod (p ^ j)).val : ℕ) : ℤ)
+  have hx₀ : (x₀ : ZMod (p ^ j)) = x := lift_eq p j _
+  rcases dichotomy p j hj1 x x₀ hx₀ a b d S (fun z hz => hTΔ z (hST hz))
+    (fun z hz => hTc z (hST hz)) (fun z hz => hTd z (hST hz)) (fun z hz => hTab z (hST hz))
+    hSinj H hH1 (fun z hz => hTb z (hST hz)) k hk with h | ⟨P, hP0, hPdeg, hPc, hPx⟩
+  · exact Or.inl h
+  right
+  set m := j / (2 * k) with hm
+  set E := j / (4 * k * G) with hEdef
+  have hkpos : 0 < k := hk
+  have h2km : 2 * k * m ≤ j := by
+    have := Nat.div_mul_le_self j (2 * k); rw [← hm] at this; linarith
+  have h2km' : j < 2 * k * m + 2 * k := by
+    have := Nat.lt_div_mul_add (a := j) (b := 2 * k) (by positivity)
+    rw [← hm] at this; linarith
+  have hGE : 4 * k * G * E ≤ j := by
+    have := Nat.div_mul_le_self j (4 * k * G); rw [← hEdef] at this; linarith
+  have hm1 : 2 * B' + 1 ≤ m := by
+    rw [hm, Nat.le_div_iff_mul_le (by positivity)]; nlinarith
+  have hmj : m ≤ j := Nat.div_le_self _ _
+  have hdm : k + E * G < m := by
+    by_contra hcon
+    push_neg at hcon
+    have h1 : 4 * k * (k + E * G) ≥ 4 * k * m := Nat.mul_le_mul_left _ hcon
+    nlinarith
+  -- the factor
+  have hHP := HP_le p hp2 k B'
+  have hlc : |P.leadingCoeff| * (p : ℤ) ^ (P.natDegree * (m - 1)) < (p : ℤ) ^ j := by
+    have hl : (|P.leadingCoeff| : ℝ) ≤ (p : ℝ) ^ (1 + 2 * k + 2 * k * B') := (hPc _).trans hHP
+    have hexp : 1 + 2 * k + 2 * k * B' + P.natDegree * (m - 1) < j := by
+      have : P.natDegree * (m - 1) ≤ k * (m - 1) := Nat.mul_le_mul_right _ hPdeg
+      have : k * (m - 1) + k = k * m := by
+        rw [← Nat.mul_succ]; congr 1; omega
+      nlinarith
+    have : (|P.leadingCoeff| : ℝ) * (p : ℝ) ^ (P.natDegree * (m - 1)) < (p : ℝ) ^ j := by
+      calc (|P.leadingCoeff| : ℝ) * (p : ℝ) ^ (P.natDegree * (m - 1))
+          ≤ (p : ℝ) ^ (1 + 2 * k + 2 * k * B') * (p : ℝ) ^ (P.natDegree * (m - 1)) :=
+            mul_le_mul_of_nonneg_right hl (by positivity)
+        _ = (p : ℝ) ^ (1 + 2 * k + 2 * k * B' + P.natDegree * (m - 1)) := (pow_add _ _ _).symm
+        _ < (p : ℝ) ^ j := pow_lt_pow_right₀ (by exact_mod_cast hpp.one_lt) hexp
+    exact_mod_cast this
+  obtain ⟨F, hFirr, hFdeg, hFP, hFx⟩ := exists_factor p P hP0 x₀ j m (by omega) hPx hlc
+  have hprim : F.IsPrimitive := hFirr.isPrimitive hFdeg
+  have hFq : Irreducible (F.map (Int.castRingHom ℚ)) :=
+    (IsPrimitive.Int.irreducible_iff_irreducible_map_cast hprim).mp hFirr
+  haveI : Fact (Irreducible (F.map (Int.castRingHom ℚ))) := ⟨hFq⟩
+  have hFk : F.natDegree ≤ k := (natDegree_le_of_dvd hFP hP0).trans hPdeg
+  have hMF : Mz F ≤ (p : ℝ) ^ (1 + 3 * k + 2 * k * B') := by
+    refine (Mz_le_of_dvd hFP hP0).trans ((Mz_le_sum P).trans ?_)
+    calc ∑ t ∈ Finset.range (P.natDegree + 1), (|P.coeff t| : ℝ)
+        ≤ ∑ _t ∈ Finset.range (P.natDegree + 1), (p : ℝ) ^ (1 + 2 * k + 2 * k * B') :=
+          Finset.sum_le_sum fun t _ => (hPc t).trans hHP
+      _ = (P.natDegree + 1) * (p : ℝ) ^ (1 + 2 * k + 2 * k * B') := by simp
+      _ ≤ ((k : ℝ) + 1) * (p : ℝ) ^ (1 + 2 * k + 2 * k * B') := by
+          gcongr
+      _ ≤ (p : ℝ) ^ k * (p : ℝ) ^ (1 + 2 * k + 2 * k * B') := by
+          gcongr; exact succ_le_pow p hp2 k
+      _ = _ := by ring
+  have hbig := hbig_le p hp2 k B' E (Mz F) (Mz_nonneg F) hMF
+  have hbig' : ((3 * E + 1) * (2 * (2 ^ (3 * E) * (2 * H) ^ (3 * E) * H ^ (3 * E)))) ^ k *
+      ((k + 1) * (2 ^ k * Mz F)) ^ (3 * E) < (p : ℝ) ^ m :=
+    hbig.trans_lt (pow_lt_pow_right₀ (by exact_mod_cast hpp.one_lt) hdm)
+  have hH2 : H ^ 2 < (p : ℝ) ^ m := by
+    rw [hH, ← pow_mul]; exact pow_lt_pow_right₀ (by exact_mod_cast hpp.one_lt) (by omega)
+  have hpk := card_le_packing F hprim k CH hpack p j hj1 x x₀ hx₀ m hmj hFx hFk a b d S
+    (fun z hz => hTΔ z (hST hz)) (fun z hz => hTc z (hST hz)) (fun z hz => hTd z (hST hz)) H hH1
+    (fun z hz => hTb z (hST hz)) hH2 E hE hbig'
+  refine hpk.trans ?_
+  have hMF1 := one_le_Mz (f := F) (fun h => hFq.ne_zero (by rw [h, Polynomial.map_zero]))
+  have hL0 : 0 ≤ Real.log 2 + 3 * Real.log H + Real.log (Mz F) := by
+    have := Real.log_nonneg hH1; have := Real.log_nonneg hMF1
+    have := Real.log_nonneg (by norm_num : (1 : ℝ) ≤ 2); linarith
+  have hCH : 0 ≤ CH := by
+    have h0 : (0 : ℝ) ≤ S.card := Nat.cast_nonneg _
+    have h1 : 0 < (1 + (Real.log 2 + 3 * Real.log H + Real.log (Mz F))) ^ 2 := by positivity
+    by_contra hneg
+    push_neg at hneg
+    nlinarith
+  have hlog : Real.log (Mz F) ≤ Real.log ((p : ℝ) ^ (1 + 3 * k + 2 * k * B')) :=
+    Real.log_le_log (by linarith) hMF
+  refine mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by linarith) (by linarith) 2) hCH
+
+end L3D
+
+namespace L3D
+
+lemma card_le_of_pow (n k : ℕ) (hk : 1 ≤ k) (p : ℝ) (hp : 1 ≤ p)
+    (h : (n : ℝ) ^ k ≤ k.factorial * (p - 1)) : (n : ℝ) ≤ k.factorial * p ^ (1 / (k : ℝ)) := by
+  by_contra hcon
+  push_neg at hcon
+  have hf : (1 : ℝ) ≤ k.factorial := by exact_mod_cast Nat.one_le_iff_ne_zero.mpr (Nat.factorial_ne_zero k)
+  have hp0 : 0 < p := by linarith
+  have h1 : ((k.factorial : ℝ) * p ^ (1 / (k : ℝ))) ^ k < (n : ℝ) ^ k :=
+    pow_lt_pow_left₀ hcon (by positivity) (by omega)
+  have h2 : ((k.factorial : ℝ) * p ^ (1 / (k : ℝ))) ^ k = (k.factorial : ℝ) ^ k * p := by
+    rw [mul_pow, ← Real.rpow_natCast (p ^ (1 / (k : ℝ))), ← Real.rpow_mul hp0.le,
+      one_div_mul_cancel (by exact_mod_cast (show k ≠ 0 by omega)), Real.rpow_one]
+  have h3 : (k.factorial : ℝ) ≤ (k.factorial : ℝ) ^ k := by
+    calc (k.factorial : ℝ) = (k.factorial : ℝ) ^ 1 := (pow_one _).symm
+      _ ≤ _ := pow_le_pow_right₀ hf hk
+  nlinarith
+
+end L3D
+
+open L3D in
+/-- **Lemma 3** (`span`): for fixed `B, ε > 0` and `x ∈ Δ`, there are `O_{B,ε}(p^ε)` elements
+`z ∈ Δ` with `dz ≡ a + bx (mod q)`, `0 < |d| ≤ p^B`, `|a|, |b| ≤ p^B` (under (scale)). -/
+theorem lemma3_span (s c₁ c₂ B ε : ℝ) (hs : 1 / 3 < s ∧ s < 1) (hc : 0 < c₁ ∧ c₁ ≤ c₂)
+    (hB : 0 < B) (hε : 0 < ε) :
+    ∃ C : ℝ, ∃ P₀ : ℕ, ∀ p : ℕ, ∀ [Fact p.Prime], P₀ ≤ p → ∀ j : ℕ, 2 ≤ j →
+      MuZero.InScale s c₁ c₂ p j → ∀ x ∈ MuZero.Delta p j,
+        ((Finset.univ.filter (fun z : (ZMod (p ^ j))ˣ => z ∈ MuZero.Delta p j ∧
+          ∃ a b d : ℤ, (d : ZMod (p ^ j)) * (z : ZMod (p ^ j)) = a + b * (x : ZMod (p ^ j)) ∧ 0 < |d| ∧
+            (|d| : ℝ) ≤ (p : ℝ) ^ B ∧ (|a| : ℝ) ≤ (p : ℝ) ^ B ∧ (|b| : ℝ) ≤ (p : ℝ) ^ B)).card
+          : ℝ) ≤ C * (p : ℝ) ^ ε := by
+  open MuZero in
+  set B' := ⌈B⌉₊ with hB'def
+  have hBB' : B ≤ B' := Nat.le_ceil B
+  have hB'1 : 1 ≤ B' := Nat.one_le_iff_ne_zero.mpr (by positivity)
+  set k := ⌈2 / ε⌉₊ + 1 with hkdef
+  have hk1 : 1 ≤ k := by omega
+  have hkε : 1 / (k : ℝ) ≤ ε / 2 := by
+    have h1 : 2 / ε ≤ ⌈2 / ε⌉₊ := Nat.le_ceil _
+    have h2 : (2 / ε : ℝ) < k := by rw [hkdef]; push_cast; linarith
+    rw [div_le_iff₀ (by positivity)]
+    rw [div_lt_iff₀ hε] at h2
+    nlinarith
+  set K₁ := 1 + 3 * k + 2 * k * B'
+  set G := k * (9 + 6 * B') + 6 * k + 3 * K₁ with hG
+  set J₀ := 4 * k * (k + 1) + 4 * k * (2 * B' + 1) + 2 * (1 + k + 2 * k * B') + 4 * B' + 2
+  obtain ⟨CH, hCH⟩ := MuZero.height_packing k 2
+  obtain ⟨CR, PR, hCR⟩ := MuZero.Up4B.card_RB_le ((2 * B' : ℕ) : ℝ) s c₁ c₂ hs hc
+    (by have : (1 : ℝ) ≤ B' := by exact_mod_cast hB'1
+        push_cast; linarith)
+  have hG0 : 0 < G := by positivity
+  set a := c₁ / (4 * k * G)
+  have ha : 0 < a := by have := hc.1; positivity
+  obtain ⟨X, hX1, hX⟩ := MuZero.RankAux.eventually_cube a s ha hs.1
+  set CR' := max CR 0 * (1 + 2 * (B' : ℝ)) ^ 2
+  set CH' := max CH 0 * (2 + 3 * (B' : ℝ) + K₁) ^ 2
+  obtain ⟨N₁, hN₁⟩ := MuZero.AsymAux.ev_nat (MuZero.AsymAux.ev_log_sq (ε / 4) CR' (by positivity))
+  obtain ⟨N₂, hN₂⟩ := MuZero.AsymAux.ev_nat (MuZero.AsymAux.ev_log_sq (ε / 4) CH' (by positivity))
+  refine ⟨k.factorial + 1, max (max (max PR N₁) (max N₂ ⌈X⌉₊)) (⌈((J₀ : ℝ)) ^ 3⌉₊ + 1),
+    fun p hpf hP j hj hsc x hx => ?_⟩
+  have hpp := hpf.out
+  have hp1 : (1 : ℝ) ≤ p := by exact_mod_cast hpp.one_lt.le
+  have hp0 : (0 : ℝ) < p := by linarith
+  have hlogp : 0 < Real.log p := Real.log_pos (by exact_mod_cast hpp.one_lt)
+  have hPR : PR ≤ p := by omega
+  have hPN₁ : N₁ ≤ p := by omega
+  have hPN₂ : N₂ ≤ p := by omega
+  have hPX : X ≤ p := by
+    have : ⌈X⌉₊ ≤ p := by omega
+    exact (Nat.le_ceil X).trans (by exact_mod_cast this)
+  have hPJ : (J₀ : ℝ) ^ 3 < p := by
+    have : ⌈((J₀ : ℝ)) ^ 3⌉₊ + 1 ≤ p := by omega
+    have h2 : ((J₀ : ℝ)) ^ 3 ≤ ⌈((J₀ : ℝ)) ^ 3⌉₊ := Nat.le_ceil _
+    have h3 : ((⌈((J₀ : ℝ)) ^ 3⌉₊ + 1 : ℕ) : ℝ) ≤ p := by exact_mod_cast this
+    push_cast at h3; linarith
+  -- the scale
+  set y := a * (p : ℝ) ^ s / Real.log p with hy
+  have hy0 : 0 ≤ y := by positivity
+  have hcube : (p : ℝ) < y ^ 3 := hX p hPX
+  have hyJ : (J₀ : ℝ) < y := by
+    by_contra hcon; push_neg at hcon
+    have : y ^ 3 ≤ (J₀ : ℝ) ^ 3 := pow_le_pow_left₀ hy0 hcon 3
+    linarith
+  have hjy : 4 * k * G * y ≤ j := by
+    have h1 : c₁ * (p : ℝ) ^ s ≤ j * Real.log p := by
+      have := hsc.1; rwa [Real.log_pow] at this
+    have : 4 * k * G * y = c₁ * (p : ℝ) ^ s / Real.log p := by
+      rw [hy]; simp only [a]; field_simp
+    rw [this, div_le_iff₀ hlogp]; exact h1
+  have hkG1 : (1 : ℝ) ≤ 4 * k * G := by
+    have : (1 : ℝ) ≤ k := by exact_mod_cast hk1
+    have : (1 : ℝ) ≤ G := by exact_mod_cast hG0
+    nlinarith
+  have hjJ : J₀ < j := by
+    have : (J₀ : ℝ) < j := by nlinarith
+    exact_mod_cast this
+  have hE : p - 1 < (j / (4 * k * G) + 1) ^ 3 := by
+    have h1 : (j : ℝ) < (4 * k * G : ℕ) * ((j / (4 * k * G) : ℕ) + 1) := by
+      have := Nat.lt_mul_div_succ j (show 0 < 4 * k * G by positivity)
+      exact_mod_cast this
+    have h2 : y < ((j / (4 * k * G) : ℕ) : ℝ) + 1 := by
+      push_cast at h1
+      by_contra hcon; push_neg at hcon
+      nlinarith
+    have h3 : (p : ℝ) < (((j / (4 * k * G) : ℕ) : ℝ) + 1) ^ 3 :=
+      hcube.trans (pow_lt_pow_left₀ h2 hy0 (by norm_num))
+    have h4 : p < (j / (4 * k * G) + 1) ^ 3 := by exact_mod_cast h3
+    omega
+  obtain ⟨S, hTS, hS⟩ := core p j x B B' k hk1 hBB' CH hCH hjJ hE
+  have hlog0 : 0 ≤ Real.log p := hlogp.le
+  have hpe : ∀ t : ℝ, 0 ≤ (p : ℝ) ^ t := fun t => by positivity
+  -- the bound for `R_{2B'}`
+  have hR : ((MuZero.Up4B.RB p j ((2 * B' : ℕ) : ℝ)).card : ℝ) ≤ (p : ℝ) ^ (ε / 4) := by
+    have h1 := hCR p hPR j hj hsc
+    have h2 : (1 + ((2 * B' : ℕ) : ℝ) * Real.log p) ≤ (1 + 2 * (B' : ℝ)) * (1 + Real.log p) := by
+      push_cast; nlinarith
+    have h3 : CR * (1 + ((2 * B' : ℕ) : ℝ) * Real.log p) ^ 2 ≤ CR' * (1 + Real.log p) ^ 2 := by
+      calc CR * (1 + ((2 * B' : ℕ) : ℝ) * Real.log p) ^ 2
+          ≤ max CR 0 * (1 + ((2 * B' : ℕ) : ℝ) * Real.log p) ^ 2 :=
+            mul_le_mul_of_nonneg_right (le_max_left _ _) (by positivity)
+        _ ≤ max CR 0 * ((1 + 2 * (B' : ℝ)) * (1 + Real.log p)) ^ 2 :=
+            mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) h2 2) (le_max_right _ _)
+        _ = CR' * (1 + Real.log p) ^ 2 := by simp only [CR']; ring
+    exact h1.trans (h3.trans (hN₁ p hPN₁))
+  -- the bound for the classes
+  have hSb : (S.card : ℝ) ≤ k.factorial * (p : ℝ) ^ (1 / (k : ℝ)) + (p : ℝ) ^ (ε / 4) := by
+    rcases hS with h | h
+    · have h' : (S.card : ℝ) ^ k ≤ k.factorial * ((p : ℝ) - 1) := by
+        rw [Nat.cast_sub hpp.one_le, Nat.cast_one] at h; exact h
+      have := card_le_of_pow S.card k hk1 p hp1 h'
+      linarith [hpe (ε / 4)]
+    · refine h.trans ?_
+      have hL : Real.log 2 + 3 * Real.log ((p : ℝ) ^ B') + Real.log ((p : ℝ) ^ K₁) ≤
+          1 + (3 * B' + K₁) * Real.log p := by
+        rw [Real.log_pow, Real.log_pow]
+        have : Real.log 2 < 1 := by
+          have := Real.log_two_lt_d9; linarith
+        push_cast; nlinarith
+      have h2 : 1 + (Real.log 2 + 3 * Real.log ((p : ℝ) ^ B') + Real.log ((p : ℝ) ^ K₁)) ≤
+          (2 + 3 * (B' : ℝ) + K₁) * (1 + Real.log p) := by
+        have : (0 : ℝ) ≤ (3 * B' + K₁) := by positivity
+        nlinarith
+      have h0 : 0 ≤ 1 + (Real.log 2 + 3 * Real.log ((p : ℝ) ^ B') + Real.log ((p : ℝ) ^ K₁)) := by
+        rw [Real.log_pow, Real.log_pow]
+        have := Real.log_nonneg (by norm_num : (1 : ℝ) ≤ 2)
+        positivity
+      calc CH * (1 + (Real.log 2 + 3 * Real.log ((p : ℝ) ^ B') + Real.log ((p : ℝ) ^ K₁))) ^ 2
+          ≤ max CH 0 * (1 + (Real.log 2 + 3 * Real.log ((p : ℝ) ^ B') +
+              Real.log ((p : ℝ) ^ K₁))) ^ 2 :=
+            mul_le_mul_of_nonneg_right (le_max_left _ _) (by positivity)
+        _ ≤ max CH 0 * ((2 + 3 * (B' : ℝ) + K₁) * (1 + Real.log p)) ^ 2 :=
+            mul_le_mul_of_nonneg_left (pow_le_pow_left₀ h0 h2 2) (le_max_right _ _)
+        _ = CH' * (1 + Real.log p) ^ 2 := by simp only [CH']; ring
+        _ ≤ (p : ℝ) ^ (ε / 4) := hN₂ p hPN₂
+        _ ≤ _ := by
+            have : (0 : ℝ) ≤ k.factorial * (p : ℝ) ^ (1 / (k : ℝ)) := by positivity
+            linarith
+  -- assembly
+  have hT := (Nat.cast_le (α := ℝ)).mpr hTS
+  rw [Nat.cast_mul] at hT
+  refine hT.trans ?_
+  have hS0 : (0 : ℝ) ≤ S.card := Nat.cast_nonneg _
+  calc (S.card : ℝ) * (MuZero.Up4B.RB p j ((2 * B' : ℕ) : ℝ)).card
+      ≤ (k.factorial * (p : ℝ) ^ (1 / (k : ℝ)) + (p : ℝ) ^ (ε / 4)) * (p : ℝ) ^ (ε / 4) :=
+        mul_le_mul hSb hR (Nat.cast_nonneg _) (by positivity)
+    _ = k.factorial * (p : ℝ) ^ (1 / (k : ℝ) + ε / 4) + (p : ℝ) ^ (ε / 4 + ε / 4) := by
+        rw [Real.rpow_add hp0, Real.rpow_add hp0]; ring
+    _ ≤ k.factorial * (p : ℝ) ^ ε + (p : ℝ) ^ ε := by
+        gcongr <;> first | exact hp1 | linarith
+    _ = _ := by push_cast; ring
+
 
 open Up4A Up4B Up4C Up4D AsymAux in
 set_option maxHeartbeats 4000000 in
