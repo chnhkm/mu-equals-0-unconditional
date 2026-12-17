@@ -22,6 +22,8 @@ import Mathlib.NumberTheory.Height.NumberField
 import Mathlib.NumberTheory.MulChar.Duality
 import Mathlib.NumberTheory.Padics.Hensel
 import TauCeti.AlgebraicGeometry.EllipticCurve.HasseBound
+import TauCeti.Analysis.Normed.Field.RootsOfUnity
+import TauCeti.RingTheory.PowerSeries.Weierstrass.DiscreteValuationRing
 
 set_option autoImplicit false
 
@@ -301,19 +303,173 @@ theorem unitRoot_spec (p : ℕ) [Fact p.Prime] (a : ℤ) (ha : ¬ (p : ℤ) ∣ 
   have := PadicInt.norm_p_lt_one (p := p)
   linarith
 
+namespace EvalAux
+open PowerSeries
+variable {p : ℕ} [Fact p.Prime]
+
+/-- the embedding `ℤ_p → ℂ_p` -/
+noncomputable def ι : ℤ_[p] →+* ℂ_[p] := (algebraMap ℚ_[p] ℂ_[p]).comp PadicInt.Coe.ringHom
+
+lemma ι_apply (x : ℤ_[p]) : ι x = algebraMap ℚ_[p] ℂ_[p] (x : ℚ_[p]) := rfl
+
+lemma norm_ι (x : ℤ_[p]) : ‖(ι x : ℂ_[p])‖ = ‖x‖ := by
+  rw [ι_apply, norm_algebraMap', PadicInt.norm_def]
+
+lemma ι_injective : Function.Injective (ι (p := p)) := by
+  intro x y h
+  have := norm_ι (x - y)
+  rw [map_sub, h, sub_self, norm_zero] at this
+  exact sub_eq_zero.mp (norm_eq_zero.mp this.symm)
+
+lemma evalDisc_eq (L : PowerSeries ℤ_[p]) (z : ℂ_[p]) :
+    evalDisc p L z = ∑' n, ι (coeff n L) * z ^ n := rfl
+
+lemma summable_norm (L : PowerSeries ℤ_[p]) {z : ℂ_[p]} (hz : ‖z‖ < 1) :
+    Summable fun n => ‖ι (coeff n L) * z ^ n‖ := by
+  refine Summable.of_nonneg_of_le (fun _ => norm_nonneg _) (fun n => ?_)
+    (summable_geometric_of_lt_one (norm_nonneg z) hz)
+  rw [norm_mul, norm_pow, norm_ι]
+  exact mul_le_of_le_one_left (by positivity) (PadicInt.norm_le_one _)
+
+lemma evalDisc_sub (L L' : PowerSeries ℤ_[p]) {z : ℂ_[p]} (hz : ‖z‖ < 1) :
+    evalDisc p (L - L') z = evalDisc p L z - evalDisc p L' z := by
+  simp only [evalDisc_eq, map_sub, sub_mul]
+  exact ((summable_norm L hz).of_norm).tsum_sub (summable_norm L' hz).of_norm
+
+lemma evalDisc_mul (L L' : PowerSeries ℤ_[p]) {z : ℂ_[p]} (hz : ‖z‖ < 1) :
+    evalDisc p (L * L') z = evalDisc p L z * evalDisc p L' z := by
+  simp only [evalDisc_eq]
+  rw [tsum_mul_tsum_eq_tsum_sum_antidiagonal_of_summable_norm (summable_norm L hz)
+    (summable_norm L' hz)]
+  congr 1; ext n
+  rw [PowerSeries.coeff_mul, map_sum, Finset.sum_mul]
+  refine Finset.sum_congr rfl fun kl hkl => ?_
+  rw [Finset.HasAntidiagonal.mem_antidiagonal] at hkl
+  rw [map_mul, ← hkl, pow_add]; ring
+
+lemma evalDisc_C (a : ℤ_[p]) (z : ℂ_[p]) : evalDisc p (PowerSeries.C a) z = ι a := by
+  rw [evalDisc_eq, tsum_eq_single 0]
+  · simp
+  · intro n hn; simp [PowerSeries.coeff_C, hn]
+
+lemma evalDisc_one (z : ℂ_[p]) : evalDisc p 1 z = 1 := by
+  simpa using evalDisc_C (p := p) 1 z
+
+lemma evalDisc_poly (P : Polynomial ℤ_[p]) (z : ℂ_[p]) :
+    evalDisc p (P : PowerSeries ℤ_[p]) z = (P.map ι).eval z := by
+  rw [evalDisc_eq, tsum_eq_sum (s := Finset.range (P.natDegree + 1))]
+  · rw [Polynomial.eval_eq_sum_range' (n := P.natDegree + 1)]
+    · simp
+    · exact lt_of_le_of_lt (Polynomial.natDegree_map_le) (Nat.lt_succ_self _)
+  · intro n hn
+    simp only [Finset.mem_range, not_lt] at hn
+    simp [Polynomial.coeff_eq_zero_of_natDegree_lt (Nat.lt_of_succ_le hn)]
+
+lemma evalDisc_ne_zero_of_isUnit (u : (PowerSeries ℤ_[p])ˣ) {z : ℂ_[p]} (hz : ‖z‖ < 1) :
+    evalDisc p (u : PowerSeries ℤ_[p]) z ≠ 0 := by
+  intro h
+  have := evalDisc_mul (u : PowerSeries ℤ_[p]) (↑u⁻¹) hz
+  rw [Units.mul_inv, evalDisc_one, h, zero_mul] at this
+  exact one_ne_zero this
+
+/-- A nonzero series has finitely many zeros in the open unit disc. -/
+lemma finite_zeros (L : PowerSeries ℤ_[p]) (hL : L ≠ 0) :
+    {z : ℂ_[p] | ‖z‖ < 1 ∧ evalDisc p L z = 0}.Finite := by
+  obtain ⟨m, P, u, -, -, hP, rfl⟩ :=
+    exists_pow_mul_distinguished_mul_unit (PadicInt.irreducible_p (p := p)) hL
+  have hPm : (P.map ι).Monic := hP.monic.map _
+  refine (Polynomial.finite_setOfPred_isRoot hPm.ne_zero).subset fun z ⟨hz, h0⟩ => ?_
+  rw [evalDisc_mul _ _ hz, evalDisc_mul _ _ hz, evalDisc_C, evalDisc_poly] at h0
+  simp only [Set.mem_ofPred_eq, Polynomial.IsRoot.def]
+  rcases mul_eq_zero.mp h0 with h | h
+  · rcases mul_eq_zero.mp h with h | h
+    · exfalso
+      rw [map_pow] at h
+      exact pow_ne_zero _ ((map_ne_zero_iff _ ι_injective).mpr
+        (by exact_mod_cast (Fact.out : p.Prime).ne_zero)) h
+    · exact absurd h (evalDisc_ne_zero_of_isUnit u hz)
+  · exact h
+
+lemma norm_p_lt_one : ‖(p : ℂ_[p])‖ < 1 := by
+  have : (p : ℂ_[p]) = algebraMap ℚ_[p] ℂ_[p] (p : ℚ_[p]) := by simp
+  rw [this, norm_algebraMap']
+  exact Padic.norm_p_lt_one (p := p)
+
+lemma norm_sub_one_lt {n : ℕ} (hn : 1 ≤ n) {ζ : ℂ_[p]} (hζ : IsPrimitiveRoot ζ (p ^ n)) :
+    ‖ζ - 1‖ < 1 := by
+  have hp := (Fact.out : p.Prime)
+  have : NeZero (p ^ n) := ⟨pow_ne_zero _ hp.ne_zero⟩
+  have h := hζ.norm_sub_one_pow_totient
+  obtain ⟨k, rfl⟩ : ∃ k, n = k + 1 := ⟨n - 1, by omega⟩
+  rw [Polynomial.eval_one_cyclotomic_prime_pow] at h
+  have ht : (p ^ (k + 1)).totient ≠ 0 := (Nat.totient_pos.mpr (pow_pos hp.pos _)).ne'
+  exact (pow_lt_one_iff_of_nonneg (norm_nonneg _) ht).mp (h ▸ norm_p_lt_one)
+
+lemma eq_of_eval_eq (L L' : PowerSeries ℤ_[p]) (S : Set ℕ) (hS : S.Infinite)
+    (hS2 : ∀ j ∈ S, 2 ≤ j)
+    (h : ∀ j ∈ S, ∀ ζ : ℂ_[p], IsPrimitiveRoot ζ (p ^ (j - 1)) →
+      evalDisc p L (ζ - 1) = evalDisc p L' (ζ - 1)) : L = L' := by
+  by_contra hne
+  have hp := (Fact.out : p.Prime)
+  have hfin := finite_zeros (L - L') (sub_ne_zero.mpr hne)
+  have hroot : ∀ j : ℕ, ∃ ζ : ℂ_[p], IsPrimitiveRoot ζ (p ^ (j - 1)) := fun j => by
+    have : NeZero (p ^ (j - 1)) := ⟨pow_ne_zero _ hp.ne_zero⟩
+    exact HasEnoughRootsOfUnity.exists_isPrimitiveRoot _ _
+  choose ζ hζ using hroot
+  refine hS (Set.Finite.of_finite_image (f := fun j => ζ j - 1) (hfin.subset ?_) ?_)
+  · rintro _ ⟨j, hj, rfl⟩
+    have hz := norm_sub_one_lt (by have := hS2 j hj; omega) (hζ j)
+    exact ⟨hz, by rw [evalDisc_sub _ _ hz, h j hj _ (hζ j), sub_self]⟩
+  · intro j hj k hk hjk
+    have e : ζ j = ζ k := by simpa using hjk
+    have := (hζ j).unique (e ▸ hζ k)
+    have := Nat.pow_right_injective hp.two_le this.symm
+    have := hS2 j hj; have := hS2 k hk; omega
+
+end EvalAux
+
+
 /-- §1: uniqueness of the ordinary series (so `ordinaryPAdicL` is canonical). -/
 theorem ordinaryInterpolant_unique (sym : ℚ → ℚ) (p : ℕ) [Fact p.Prime] (a : ℤ)
     (ha : ¬ (p : ℤ) ∣ a) (γ : ℤ_[p]ˣ) (L L' : PowerSeries ℤ_[p])
     (hL : IsOrdinaryInterpolant sym p a γ L) (hL' : IsOrdinaryInterpolant sym p a γ L') :
     L = L' := by
-  sorry
+  have hunit := (unitRoot_spec p a ha).1
+  refine EvalAux.eq_of_eval_eq L L' {j | 2 ≤ j} (Set.infinite_of_not_bddAbove ?_) (fun j hj => hj) ?_
+  · rintro ⟨b, hb⟩; have := hb (show b + 2 ∈ {j : ℕ | 2 ≤ j} by simp); omega
+  · intro j hj ζ hζ
+    have e := (hL j hj ζ hζ).symm.trans (hL' j hj ζ hζ)
+    have hα : (algebraMap ℚ_[p] ℂ_[p] ((unitRoot p a : ℤ_[p]) : ℚ_[p])) ^ j ≠ 0 := by
+      apply pow_ne_zero
+      rw [← EvalAux.ι_apply]
+      exact (map_ne_zero_iff _ EvalAux.ι_injective).mpr hunit.ne_zero
+    exact mul_left_cancel₀ hα e
 
 /-- §1: uniqueness of the signed series (so `signedPAdicL` is canonical). -/
 theorem signedInterpolant_unique (sym : ℚ → ℚ) (p : ℕ) [Fact p.Prime] (e : ℕ) (he : e < 2)
     (γ : ℤ_[p]ˣ) (L L' : PowerSeries ℤ_[p])
     (hL : IsSignedInterpolant sym p e γ L) (hL' : IsSignedInterpolant sym p e γ L') :
     L = L' := by
-  sorry
+  have hp := (Fact.out : p.Prime)
+  refine EvalAux.eq_of_eval_eq L L' {j | 2 ≤ j ∧ j % 2 = e}
+    (Set.infinite_of_not_bddAbove ?_) (fun j hj => hj.1) ?_
+  · rintro ⟨b, hb⟩
+    have := hb (show 2 * b + 2 + e ∈ {j : ℕ | 2 ≤ j ∧ j % 2 = e} by
+      simp only [Set.mem_ofPred_eq]; omega)
+    omega
+  · rintro j ⟨hj, hje⟩ ζ hζ
+    have eq := (hL j hj hje ζ hζ).symm.trans (hL' j hj hje ζ hζ)
+    refine mul_left_cancel₀ ?_ eq
+    refine mul_ne_zero (pow_ne_zero _ (neg_ne_zero.mpr one_ne_zero)) ?_
+    rw [Finset.prod_ne_zero_iff]
+    intro i hi
+    simp only [Finset.mem_filter, Finset.mem_Ico] at hi
+    haveI : NeZero ((p ^ i : ℕ) : ℂ_[p]) := ⟨by exact_mod_cast pow_ne_zero _ hp.ne_zero⟩
+    rw [Polynomial.aeval_def, Polynomial.eval₂_eq_eval_map, Polynomial.map_cyclotomic]
+    intro h0
+    have hr := (Polynomial.isRoot_cyclotomic_iff).mp h0
+    have := Nat.pow_right_injective hp.two_le (hr.unique hζ)
+    omega
 
 /-- §1: "The series are then integral by the ordinary measure construction" (existence of the
 Mazur–Tate–Teitelbaum series in `ℤ_p⟦T⟧`, for good ordinary `p ∤ D`). -/

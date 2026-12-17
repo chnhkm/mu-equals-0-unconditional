@@ -35,3 +35,17 @@ lake comparator --json
   needs the modular parametrization. Keep as is, or replace `Ω` by the period of `f`?
 * **Q4** Scope: are lemmas stated for all large primes (as here) acceptable, and should internal
   inequalities of §3 proofs ((avg), short/long blocks) also become targets?
+
+## Freeze (start of Phase 2)
+The challenge was frozen at the start of Phase 2. It must not be modified:
+* `Challenge.lean` sha256 `949eb8704d37b6339aa6bb1ec36858c9fa99ed0bf034e010cd7183e7a7757808`
+* `comparator.json` sha256 `1d5eb0f3ee966147586a54416c85c488484ec07ffc9e56d6b3931812fac66c06`
+
+## Phase 2 progress (`Solution.lean`)
+Proved, each axiom-clean (`#print axioms`: `propext`, `Classical.choice`, `Quot.sound`):
+`ap_eq_zero_of_dvd`, `unitRoot_spec`, `delta_reduction_bijective`,
+`generator_generates_quotient`, `spacing`, `ordinaryInterpolant_unique`,
+`signedInterpolant_unique` (7 / 32).
+
+Latest `lake comparator`: `compare_statements` succeeds; `check_axioms` fails on `sorryAx`
+from the 25 remaining targets.
