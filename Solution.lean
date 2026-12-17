@@ -86,6 +86,10 @@ def modSymRat (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M] (F 
 def Delta (p j : ℕ) : Subgroup (ZMod (p ^ j))ˣ :=
   (powMonoidHom (p - 1) : (ZMod (p ^ j))ˣ →* (ZMod (p ^ j))ˣ).ker
 
+-- The extra imports of this file make `IsDomain.of_isSimpleRing` available, which changes the
+-- instance found inside the definition below; erasing it here makes the elaborated term the same
+-- as in `Challenge.lean`.
+attribute [-instance] IsDomain.of_isSimpleRing in
 /-- §1. `𝒳`: the primitive Dirichlet characters modulo `q = p^j` trivial on `Δ`. -/
 def Xchars (p j : ℕ) [Fact p.Prime] : Finset (DirichletCharacter ℂ (p ^ j)) :=
   (Set.toFinite {χ : DirichletCharacter ℂ (p ^ j) |
@@ -3052,6 +3056,1061 @@ def rectCount (Λ : AddSubgroup (ℤ × ℤ)) (y₁ y₂ U₁ U₂ : ℝ) : ℕ 
   Set.ncard {v : ℤ × ℤ | v ∈ Λ ∧ y₁ ≤ v.1 ∧ (v.1 : ℝ) ≤ y₁ + U₁ ∧ y₂ ≤ v.2 ∧
     (v.2 : ℝ) ≤ y₂ + U₂}
 
+namespace LatAux
+
+/-- `det(u, x)` -/
+def det2 (u x : ℤ × ℤ) : ℤ := u.1 * x.2 - u.2 * x.1
+
+lemma det2_sub (u x y : ℤ × ℤ) : det2 u (x - y) = det2 u x - det2 u y := by
+  simp [det2]; ring
+
+lemma det2_add (u x y : ℤ × ℤ) : det2 u (x + y) = det2 u x + det2 u y := by
+  simp [det2]; ring
+
+lemma det2_zsmul (u x : ℤ × ℤ) (n : ℤ) : det2 u (n • x) = n * det2 u x := by
+  simp [det2]; ring
+
+lemma det2_self (u : ℤ × ℤ) : det2 u u = 0 := by simp [det2]; ring
+
+lemma det2_neg (u x : ℤ × ℤ) : det2 u (-x) = - det2 u x := by simp [det2]; ring
+
+variable (Λ : AddSubgroup (ℤ × ℤ))
+
+/-- vectors parallel to `u` inside `Λ` are integer multiples of `u` -/
+def Prim (u : ℤ × ℤ) : Prop := ∀ x ∈ Λ, det2 u x = 0 → ∃ n : ℤ, x = n • u
+
+/-- the parallel vector `x` is a rational multiple of `u` -/
+lemma exists_rat_of_det_zero {u x : ℤ × ℤ} (hu : u ≠ 0) (h : det2 u x = 0) :
+    ∃ t : ℚ, (x.1 : ℚ) = t * u.1 ∧ (x.2 : ℚ) = t * u.2 := by
+  unfold det2 at h
+  by_cases h1 : u.1 = 0
+  · have h2 : u.2 ≠ 0 := fun h2 => hu (Prod.ext h1 h2)
+    have hx1 : x.1 = 0 := by
+      rw [h1, zero_mul, zero_sub, neg_eq_zero] at h
+      exact (mul_eq_zero.mp h).resolve_left h2
+    refine ⟨x.2 / u.2, by simp [hx1, h1], ?_⟩
+    field_simp
+  · refine ⟨x.1 / u.1, by field_simp, ?_⟩
+    have : (u.1 : ℚ) * x.2 = u.2 * x.1 := by exact_mod_cast sub_eq_zero.mp h
+    field_simp
+    linarith
+
+/-- if no lattice vector is a proper fraction of `u`, then `u` is primitive -/
+lemma prim_of_noFrac {u : ℤ × ℤ} (hu : u ≠ 0) (huΛ : u ∈ Λ)
+    (hfrac : ∀ y ∈ Λ, ∀ f : ℚ, 0 < f → f < 1 → (y.1 : ℚ) = f * u.1 → (y.2 : ℚ) = f * u.2 → False) :
+    Prim Λ u := by
+  intro x hx h0
+  obtain ⟨t, ht1, ht2⟩ := exists_rat_of_det_zero hu h0
+  set y := x - ⌊t⌋ • u
+  have hy : y ∈ Λ := Λ.sub_mem hx (Λ.zsmul_mem huΛ _)
+  set f := t - ⌊t⌋
+  have hf0 : 0 ≤ f := Int.fract_nonneg t
+  have hf1 : f < 1 := Int.fract_lt_one t
+  have hy1 : (y.1 : ℚ) = f * u.1 := by
+    simp only [y, f, Prod.fst_sub, Prod.smul_fst, smul_eq_mul]; push_cast; rw [ht1]; ring
+  have hy2 : (y.2 : ℚ) = f * u.2 := by
+    simp only [y, f, Prod.snd_sub, Prod.smul_snd, smul_eq_mul]; push_cast; rw [ht2]; ring
+  rcases hf0.lt_or_eq with hpos | hzero
+  · exact (hfrac y hy f hpos hf1 hy1 hy2).elim
+  · refine ⟨⌊t⌋, ?_⟩
+    have e1 : (y.1 : ℚ) = 0 := by rw [hy1, ← hzero, zero_mul]
+    have e2 : (y.2 : ℚ) = 0 := by rw [hy2, ← hzero, zero_mul]
+    have : y = 0 := Prod.ext (by exact_mod_cast e1) (by exact_mod_cast e2)
+    exact sub_eq_zero.mp this
+
+lemma exists_det_pos [Λ.FiniteIndex] {u : ℤ × ℤ} (hu : u ≠ 0) :
+    ∃ n : ℕ, 0 < n ∧ ∃ x ∈ Λ, det2 u x = n := by
+  set D := Λ.index
+  have hD : 0 < D := Nat.pos_of_ne_zero (AddSubgroup.FiniteIndex.index_ne_zero)
+  have h1 : D • ((0 : ℤ), (1 : ℤ)) ∈ Λ := Λ.nsmul_index_mem _
+  have h2 : D • ((1 : ℤ), (0 : ℤ)) ∈ Λ := Λ.nsmul_index_mem _
+  have e1 : det2 u (D • ((0 : ℤ), (1 : ℤ))) = D * u.1 := by simp [det2]; ring
+  have e2 : det2 u (D • ((1 : ℤ), (0 : ℤ))) = -(D * u.2) := by simp [det2]; ring
+  have key : ∀ x ∈ Λ, det2 u x ≠ 0 → ∃ n : ℕ, 0 < n ∧ ∃ x ∈ Λ, det2 u x = n := by
+    intro x hx hne
+    rcases lt_or_gt_of_ne hne with h | h
+    · refine ⟨(det2 u (-x)).toNat, ?_, -x, Λ.neg_mem hx, ?_⟩
+      · rw [det2_neg]; omega
+      · rw [det2_neg]; omega
+    · exact ⟨(det2 u x).toNat, by omega, x, hx, by omega⟩
+  by_cases h : u.1 = 0
+  · have hu2 : u.2 ≠ 0 := fun h' => hu (Prod.ext h h')
+    exact key _ h2 (by rw [e2]; simp [hu2, hD.ne'])
+  · exact key _ h1 (by rw [e1]; simp [h, hD.ne'])
+
+/-- the line structure along a primitive vector -/
+lemma line_structure [Λ.FiniteIndex] {u : ℤ × ℤ} (hu : u ≠ 0) (huΛ : u ∈ Λ) (hprim : Prim Λ u) :
+    (∀ x ∈ Λ, (Λ.index : ℤ) ∣ det2 u x) ∧ ∃ w ∈ Λ, det2 u w = Λ.index := by
+  have hex := exists_det_pos Λ hu
+  set g := Nat.find hex
+  obtain ⟨hg0, w, hw, hwg⟩ := Nat.find_spec hex
+  have hdvd : ∀ x ∈ Λ, (g : ℤ) ∣ det2 u x := by
+    intro x hx
+    set r := det2 u x % g
+    have hr0 : 0 ≤ r := Int.emod_nonneg _ (by exact_mod_cast hg0.ne')
+    have hrg : r < g := Int.emod_lt_of_pos _ (by exact_mod_cast hg0)
+    have hx' : x - (det2 u x / g) • w ∈ Λ := Λ.sub_mem hx (Λ.zsmul_mem hw _)
+    have hdet : det2 u (x - (det2 u x / g) • w) = r := by
+      rw [det2_sub, det2_zsmul, hwg]; simp only [r, Int.emod_def]; ring
+    by_contra hnd
+    have hr : 0 < r := by
+      rcases hr0.lt_or_eq with h | h
+      · exact h
+      · exact absurd (Int.dvd_of_emod_eq_zero h.symm) hnd
+    have := Nat.find_min hex (show r.toNat < g by omega)
+    exact this ⟨by omega, _, hx', by rw [hdet]; omega⟩
+  -- the basis `(u, w)` of `Λ`
+  let v' : Λ := ⟨u, huΛ⟩
+  let w' : Λ := ⟨w, hw⟩
+  have hli : LinearIndependent ℤ ![v', w'] := by
+    rw [LinearIndependent.pair_iff]
+    intro s t hst
+    have h1 : s • u + t • w = 0 := by
+      have := congrArg Subtype.val hst; simpa [v', w'] using this
+    have h2 := congrArg (det2 u) h1
+    rw [det2_add, det2_zsmul, det2_zsmul, det2_self, hwg] at h2
+    simp only [mul_zero, zero_add, det2, Prod.fst_zero, Prod.snd_zero, sub_self] at h2
+    have ht : t = 0 := by
+      rcases mul_eq_zero.mp h2 with h | h
+      · exact h
+      · exact absurd h (by exact_mod_cast hg0.ne')
+    subst ht
+    rw [zero_smul, add_zero] at h1
+    exact ⟨(smul_eq_zero.mp h1).resolve_right hu, rfl⟩
+  have hsp : ⊤ ≤ Submodule.span ℤ (Set.range ![v', w']) := by
+    rintro ⟨x, hx⟩ -
+    obtain ⟨k, hk⟩ := hdvd x hx
+    have hpar : det2 u (x - k • w) = 0 := by rw [det2_sub, det2_zsmul, hwg, hk]; ring
+    obtain ⟨n, hn⟩ := hprim _ (Λ.sub_mem hx (Λ.zsmul_mem hw _)) hpar
+    have hxe : (⟨x, hx⟩ : Λ) = n • v' + k • w' := by
+      apply Subtype.ext
+      simp only [v', w', AddSubgroup.coe_add, AddSubgroup.coe_zsmul]; rw [← hn]; abel
+    rw [hxe]
+    exact Submodule.add_mem _ (Submodule.smul_mem _ _ (Submodule.subset_span ⟨0, rfl⟩))
+      (Submodule.smul_mem _ _ (Submodule.subset_span ⟨1, rfl⟩))
+  let bN : Module.Basis (Fin 2) ℤ Λ := Module.Basis.mk hli hsp
+  have hidx := AddSubgroup.index_eq_natAbs_det (Module.Basis.finTwoProd ℤ) Λ bN
+  have hdet : (Module.Basis.finTwoProd ℤ).det (fun i => (bN i : ℤ × ℤ)) = det2 u w := by
+    rw [Module.Basis.det_apply, Matrix.det_fin_two]
+    simp [bN, v', w', Module.Basis.toMatrix_apply, det2]
+    ring
+  rw [hdet, hwg] at hidx
+  have hgD : g = Λ.index := by rw [hidx, Int.natAbs_natCast]
+  rw [← hgD]
+  exact ⟨hdvd, w, hw, hwg⟩
+
+/-- squared Euclidean norm -/
+def nrm (x : ℤ × ℤ) : ℤ := x.1 ^ 2 + x.2 ^ 2
+
+/-- dot product -/
+def dot (x y : ℤ × ℤ) : ℤ := x.1 * y.1 + x.2 * y.2
+
+lemma nrm_nonneg (x : ℤ × ℤ) : 0 ≤ nrm x := by unfold nrm; positivity
+
+lemma nrm_pos {x : ℤ × ℤ} (hx : x ≠ 0) : 1 ≤ nrm x := by
+  unfold nrm
+  by_contra h
+  push Not at h
+  have h1 : x.1 = 0 := by nlinarith [sq_nonneg x.1, sq_nonneg x.2]
+  have h2 : x.2 = 0 := by nlinarith [sq_nonneg x.1, sq_nonneg x.2]
+  exact hx (Prod.ext h1 h2)
+
+lemma exists_shortest [Λ.FiniteIndex] :
+    ∃ v ∈ Λ, v ≠ 0 ∧ ∀ x ∈ Λ, x ≠ 0 → nrm v ≤ nrm x := by
+  have hD : Λ.index ≠ 0 := AddSubgroup.FiniteIndex.index_ne_zero
+  have h1 : Λ.index • ((1 : ℤ), (0 : ℤ)) ∈ Λ := Λ.nsmul_index_mem _
+  have hne : Λ.index • ((1 : ℤ), (0 : ℤ)) ≠ 0 := by
+    intro h; have := congrArg Prod.fst h; simp [hD] at this
+  have hex : ∃ n : ℕ, ∃ x ∈ Λ, x ≠ 0 ∧ nrm x = n :=
+    ⟨_, _, h1, hne, (Int.toNat_of_nonneg (nrm_nonneg _)).symm⟩
+  obtain ⟨v, hv, hv0, hvn⟩ := Nat.find_spec hex
+  refine ⟨v, hv, hv0, fun x hx hx0 => ?_⟩
+  rw [hvn]
+  have := Nat.find_min' hex ⟨x, hx, hx0, (Int.toNat_of_nonneg (nrm_nonneg x)).symm⟩
+  have h2 := Int.toNat_of_nonneg (nrm_nonneg x)
+  omega
+
+lemma shortest_prim {v : ℤ × ℤ} (hv : v ∈ Λ) (hv0 : v ≠ 0)
+    (hmin : ∀ x ∈ Λ, x ≠ 0 → nrm v ≤ nrm x) : Prim Λ v := by
+  refine prim_of_noFrac Λ hv0 hv fun y hy f hf0 hf1 h1 h2 => ?_
+  have hy0 : y ≠ 0 := by
+    intro h
+    rw [h] at h1 h2
+    simp only [Prod.fst_zero, Prod.snd_zero, Int.cast_zero] at h1 h2
+    have a1 : (v.1 : ℚ) = 0 := by
+      rcases mul_eq_zero.mp h1.symm with h | h
+      · linarith
+      · exact h
+    have a2 : (v.2 : ℚ) = 0 := by
+      rcases mul_eq_zero.mp h2.symm with h | h
+      · linarith
+      · exact h
+    exact hv0 (Prod.ext (by exact_mod_cast a1) (by exact_mod_cast a2))
+  have hle := hmin y hy hy0
+  have hpos : (1 : ℚ) ≤ nrm v := by exact_mod_cast nrm_pos hv0
+  have hle' : (nrm v : ℚ) ≤ nrm y := by exact_mod_cast hle
+  unfold nrm at hle' hpos
+  push_cast at hle' hpos
+  rw [h1, h2] at hle'
+  have : f ^ 2 < 1 := by nlinarith
+  nlinarith
+
+lemma shortestLength_eq {v : ℤ × ℤ} (hv : v ∈ Λ) (hv0 : v ≠ 0)
+    (hmin : ∀ x ∈ Λ, x ≠ 0 → nrm v ≤ nrm x) :
+    shortestLength Λ = Real.sqrt (nrm v) := by
+  unfold shortestLength
+  apply IsLeast.csInf_eq
+  refine ⟨⟨v, hv, hv0, by simp [nrm]⟩, ?_⟩
+  rintro r ⟨x, hx, hx0, rfl⟩
+  apply Real.sqrt_le_sqrt
+  have := hmin x hx hx0
+  have : ((nrm v : ℤ) : ℝ) ≤ ((nrm x : ℤ) : ℝ) := by exact_mod_cast this
+  simpa [nrm] using this
+
+lemma lagrange (v w : ℤ × ℤ) : dot w v ^ 2 + det2 v w ^ 2 = nrm v * nrm w := by
+  simp [dot, det2, nrm]; ring
+
+/-- a reduced partner of the shortest vector -/
+lemma exists_reduced [Λ.FiniteIndex] {v : ℤ × ℤ} (hv : v ∈ Λ) (hv0 : v ≠ 0)
+    (hprim : Prim Λ v) :
+    ∃ w ∈ Λ, det2 v w = Λ.index ∧ 2 * |dot w v| ≤ nrm v := by
+  obtain ⟨-, w₀, hw₀, hdet⟩ := line_structure Λ hv0 hv hprim
+  have hn : (0 : ℚ) < nrm v := by exact_mod_cast (nrm_pos hv0)
+  set k : ℤ := round ((dot w₀ v : ℚ) / nrm v)
+  refine ⟨w₀ - k • v, Λ.sub_mem hw₀ (Λ.zsmul_mem hv _), ?_, ?_⟩
+  · rw [det2_sub, det2_zsmul, det2_self, hdet]; ring
+  · have e : dot (w₀ - k • v) v = dot w₀ v - k * nrm v := by simp [dot, nrm]; ring
+    rw [e]
+    have hr := abs_sub_round ((dot w₀ v : ℚ) / nrm v)
+    have : |((dot w₀ v - k * nrm v : ℤ) : ℚ)| ≤ (nrm v : ℚ) / 2 := by
+      push_cast
+      have e2 : (dot w₀ v : ℚ) - k * nrm v = ((dot w₀ v : ℚ) / nrm v - k) * nrm v := by
+        field_simp
+      rw [e2, abs_mul, abs_of_pos hn]
+      calc |(dot w₀ v : ℚ) / nrm v - k| * nrm v ≤ 1 / 2 * nrm v := by gcongr
+        _ = _ := by ring
+    have : |((dot w₀ v - k * nrm v : ℤ) : ℚ)| * 2 ≤ (nrm v : ℚ) := by linarith
+    rw [← Int.cast_abs] at this
+    have : (2 * |dot w₀ v - k * nrm v| : ℚ) ≤ nrm v := by push_cast at this ⊢; linarith
+    exact_mod_cast this
+
+/-- the real bounds for a shortest vector and its reduced partner -/
+lemma bounds [Λ.FiniteIndex] {v w : ℤ × ℤ} (hv : v ∈ Λ) (hv0 : v ≠ 0)
+    (hmin : ∀ x ∈ Λ, x ≠ 0 → nrm v ≤ nrm x) (hw : w ∈ Λ) (hdet : det2 v w = Λ.index)
+    (hred : 2 * |dot w v| ≤ nrm v) :
+    let l := Real.sqrt (nrm v); let D : ℝ := Λ.index
+    1 ≤ l ∧ l ≤ D ∧ l ^ 2 ≤ 2 * D ∧
+      (|(v.1 : ℝ)| + |(v.2 : ℝ)| + |(w.1 : ℝ)| + |(w.2 : ℝ)|) ≤ 8 * D / l := by
+  intro l D
+  have hD0 : Λ.index ≠ 0 := AddSubgroup.FiniteIndex.index_ne_zero
+  have hDpos : (0 : ℝ) < D := by simp only [D]; exact_mod_cast Nat.pos_of_ne_zero hD0
+  have hnv : (1 : ℝ) ≤ (nrm v : ℝ) := by exact_mod_cast nrm_pos hv0
+  have hl2 : l ^ 2 = nrm v := Real.sq_sqrt (by linarith)
+  have hl1 : 1 ≤ l := by rw [← Real.sqrt_one]; exact Real.sqrt_le_sqrt hnv
+  have hl0 : 0 < l := by linarith
+  -- `l ≤ D`
+  have h1 : Λ.index • ((1 : ℤ), (0 : ℤ)) ∈ Λ := Λ.nsmul_index_mem _
+  have hne : Λ.index • ((1 : ℤ), (0 : ℤ)) ≠ 0 := by
+    intro h; have := congrArg Prod.fst h; simp [hD0] at this
+  have hvD : (nrm v : ℝ) ≤ D ^ 2 := by
+    have := hmin _ h1 hne
+    have : (nrm v : ℝ) ≤ (nrm (Λ.index • ((1 : ℤ), (0 : ℤ))) : ℝ) := by exact_mod_cast this
+    simpa [nrm, D] using this
+  have hlD : l ≤ D := by
+    have : l ^ 2 ≤ D ^ 2 := by rw [hl2]; exact hvD
+    nlinarith
+  -- Lagrange and Hermite
+  have hw0 : w ≠ 0 := by
+    intro h; rw [h] at hdet; simp [det2] at hdet; exact hD0 (by exact_mod_cast hdet.symm)
+  have hlag := lagrange v w
+  rw [hdet] at hlag
+  have hlag' : ((dot w v : ℝ)) ^ 2 + D ^ 2 = (nrm v : ℝ) * nrm w := by
+    simp only [D]; exact_mod_cast hlag
+  have hred' : 2 * |(dot w v : ℝ)| ≤ nrm v := by
+    have : ((2 * |dot w v| : ℤ) : ℝ) ≤ (nrm v : ℝ) := by exact_mod_cast hred
+    push_cast at this; exact this
+  have hdot2 : (dot w v : ℝ) ^ 2 ≤ (nrm v : ℝ) ^ 2 / 4 := by
+    have := sq_abs (dot w v : ℝ)
+    nlinarith [abs_nonneg (dot w v : ℝ)]
+  have hwv : (nrm v : ℝ) ≤ nrm w := by exact_mod_cast hmin w hw hw0
+  have hmul : (nrm v : ℝ) * nrm v ≤ (nrm v : ℝ) * nrm w :=
+    mul_le_mul_of_nonneg_left hwv (by linarith)
+  have hherm : (nrm v : ℝ) ≤ 2 * D := by
+    have h3 : 3 * (nrm v : ℝ) ^ 2 ≤ 4 * D ^ 2 := by nlinarith
+    nlinarith
+  refine ⟨hl1, hlD, by rw [hl2]; exact hherm, ?_⟩
+  -- coordinates
+  have hnw : (nrm w : ℝ) ≤ (l / 2 + D / l) ^ 2 := by
+    have hnv0 : (0 : ℝ) < nrm v := by linarith
+    have h4 : (nrm w : ℝ) ≤ ((nrm v : ℝ) ^ 2 / 4 + D ^ 2) / nrm v := by
+      rw [le_div_iff₀ hnv0]; nlinarith
+    have h5 : ((nrm v : ℝ) ^ 2 / 4 + D ^ 2) / nrm v = l ^ 2 / 4 + D ^ 2 / l ^ 2 := by
+      rw [hl2]; field_simp
+    rw [h5] at h4
+    refine h4.trans ?_
+    have e : (l / 2 + D / l) ^ 2 = l ^ 2 / 4 + D + D ^ 2 / l ^ 2 := by field_simp; ring
+    rw [e]; linarith
+  have hcoord : ∀ x : ℤ × ℤ, |(x.1 : ℝ)| ≤ Real.sqrt (nrm x) ∧ |(x.2 : ℝ)| ≤ Real.sqrt (nrm x) := by
+    intro x
+    constructor
+    · rw [← Real.sqrt_sq_eq_abs]; apply Real.sqrt_le_sqrt; simp [nrm]; positivity
+    · rw [← Real.sqrt_sq_eq_abs]; apply Real.sqrt_le_sqrt; simp [nrm]; positivity
+  have hwl : Real.sqrt (nrm w) ≤ l / 2 + D / l := by
+    rw [Real.sqrt_le_left (by positivity)]
+    exact hnw
+  have hlD2 : l ≤ 2 * D / l := by rw [le_div_iff₀ hl0]; nlinarith
+  obtain ⟨a1, a2⟩ := hcoord v
+  obtain ⟨b1, b2⟩ := hcoord w
+  have : 8 * D / l = 3 * (2 * D / l) + 2 * (D / l) := by ring
+  rw [this]
+  linarith
+
+/-- integers in a closed real interval -/
+def Iset (α β : ℝ) : Set ℤ := {n : ℤ | α ≤ n ∧ (n : ℝ) ≤ β}
+
+lemma Iset_eq (α β : ℝ) : Iset α β = ↑(Finset.Icc ⌈α⌉ ⌊β⌋) := by
+  ext n; simp [Iset, Int.ceil_le, Int.le_floor]
+
+lemma Iset_finite (α β : ℝ) : (Iset α β).Finite := by rw [Iset_eq]; exact Finset.finite_toSet _
+
+lemma Iset_card (α β : ℝ) : ((Iset α β).ncard : ℝ) = max 0 ((⌊β⌋ + 1 - ⌈α⌉ : ℤ) : ℝ) := by
+  rw [Iset_eq, Set.ncard_coe_finset, Int.card_Icc]
+  rcases le_or_gt 0 (⌊β⌋ + 1 - ⌈α⌉) with h | h
+  · rw [max_eq_right (by exact_mod_cast h)]
+    have := Int.toNat_of_nonneg h
+    rw [show (((⌊β⌋ + 1 - ⌈α⌉).toNat : ℕ) : ℝ) = (((⌊β⌋ + 1 - ⌈α⌉).toNat : ℤ) : ℝ) by norm_cast, this]
+  · rw [max_eq_left (by exact_mod_cast h.le), Int.toNat_of_nonpos h.le]; simp
+
+lemma Iset_card_le {α β : ℝ} (h : α ≤ β) : ((Iset α β).ncard : ℝ) ≤ β - α + 1 := by
+  rw [Iset_card]
+  apply max_le (by linarith)
+  have h1 := Int.floor_le β
+  have h2 := Int.le_ceil α
+  push_cast; linarith
+
+lemma Iset_card_ge (α β : ℝ) : max 0 (β - α - 1) ≤ ((Iset α β).ncard : ℝ) := by
+  rw [Iset_card]
+  apply max_le_max le_rfl
+  have h1 := Int.lt_floor_add_one β
+  have h2 := Int.ceil_lt_add_one α
+  push_cast; linarith
+
+/-- the integer points of a closed box -/
+def Bset (α₁ β₁ α₂ β₂ : ℝ) : Set (ℤ × ℤ) :=
+  {z | α₁ ≤ z.1 ∧ (z.1 : ℝ) ≤ β₁ ∧ α₂ ≤ z.2 ∧ (z.2 : ℝ) ≤ β₂}
+
+lemma Bset_eq (α₁ β₁ α₂ β₂ : ℝ) : Bset α₁ β₁ α₂ β₂ = Iset α₁ β₁ ×ˢ Iset α₂ β₂ := by
+  ext z; simp [Bset, Iset, and_assoc]
+
+lemma Bset_finite (α₁ β₁ α₂ β₂ : ℝ) : (Bset α₁ β₁ α₂ β₂).Finite := by
+  rw [Bset_eq]; exact (Iset_finite _ _).prod (Iset_finite _ _)
+
+lemma Bset_card_le {α₁ β₁ α₂ β₂ : ℝ} (h1 : α₁ ≤ β₁) (h2 : α₂ ≤ β₂) :
+    ((Bset α₁ β₁ α₂ β₂).ncard : ℝ) ≤ (β₁ - α₁ + 1) * (β₂ - α₂ + 1) := by
+  rw [Bset_eq, Set.ncard_prod]; push_cast
+  exact mul_le_mul (Iset_card_le h1) (Iset_card_le h2) (by positivity) (by linarith)
+
+lemma Bset_card_ge (α₁ β₁ α₂ β₂ : ℝ) :
+    max 0 (β₁ - α₁ - 1) * max 0 (β₂ - α₂ - 1) ≤ ((Bset α₁ β₁ α₂ β₂).ncard : ℝ) := by
+  rw [Bset_eq, Set.ncard_prod]; push_cast
+  exact mul_le_mul (Iset_card_ge _ _) (Iset_card_ge _ _) (le_max_left _ _) (by positivity)
+
+/-- the lattice part of `z` -/
+noncomputable def xdec (v w z : ℤ × ℤ) : ℤ × ℤ := (det2 z w / Λ.index) • v + (det2 v z / Λ.index) • w
+
+/-- the residue system -/
+def Pset (v w : ℤ × ℤ) : Set (ℤ × ℤ) :=
+  {p | 0 ≤ det2 p w ∧ det2 p w < Λ.index ∧ 0 ≤ det2 v p ∧ det2 v p < Λ.index}
+
+section Decomp
+variable [Λ.FiniteIndex] {v w : ℤ × ℤ} (hv : v ∈ Λ) (hw : w ∈ Λ) (hv0 : v ≠ 0)
+  (hprim : Prim Λ v) (hdet : det2 v w = Λ.index)
+include hv hw hv0 hprim hdet
+
+lemma index_pos' : (0 : ℤ) < Λ.index := by
+  exact_mod_cast Nat.pos_of_ne_zero (AddSubgroup.FiniteIndex.index_ne_zero (H := Λ))
+
+lemma det2_comb_w (a b : ℤ) : det2 (a • v + b • w) w = a * Λ.index := by
+  rw [← hdet]; simp [det2]; ring
+
+lemma det2_v_comb (a b : ℤ) : det2 v (a • v + b • w) = b * Λ.index := by
+  rw [← hdet]; simp [det2]; ring
+
+lemma repr_of_mem {x : ℤ × ℤ} (hx : x ∈ Λ) : ∃ a b : ℤ, x = a • v + b • w := by
+  obtain ⟨hdvd, -⟩ := line_structure Λ hv0 hv hprim
+  obtain ⟨b, hb⟩ := hdvd x hx
+  have hpar : det2 v (x - b • w) = 0 := by rw [det2_sub, det2_zsmul, hdet, hb]; ring
+  obtain ⟨a, ha⟩ := hprim _ (Λ.sub_mem hx (Λ.zsmul_mem hw _)) hpar
+  exact ⟨a, b, by rw [← ha]; abel⟩
+
+omit [Λ.FiniteIndex] hv0 hprim hdet in
+lemma xdec_mem (z : ℤ × ℤ) : xdec Λ v w z ∈ Λ :=
+  Λ.add_mem (Λ.zsmul_mem hv _) (Λ.zsmul_mem hw _)
+
+lemma xdec_add {x p : ℤ × ℤ} (hx : x ∈ Λ) (hp : p ∈ Pset Λ v w) :
+    xdec Λ v w (x + p) = x := by
+  obtain ⟨a, b, rfl⟩ := repr_of_mem Λ hv hw hv0 hprim hdet hx
+  have hD := index_pos' Λ hv hw hv0 hprim hdet
+  obtain ⟨p1, p2, p3, p4⟩ := hp
+  have e1 : det2 (a • v + b • w + p) w = a * Λ.index + det2 p w := by
+    have : det2 (a • v + b • w + p) w = det2 (a • v + b • w) w + det2 p w := by simp [det2]; ring
+    rw [this, det2_comb_w Λ hv hw hv0 hprim hdet]
+  have e2 : det2 v (a • v + b • w + p) = b * Λ.index + det2 v p := by
+    rw [det2_add, det2_v_comb Λ hv hw hv0 hprim hdet]
+  unfold xdec
+  rw [e1, e2]
+  have q1 : (a * Λ.index + det2 p w) / Λ.index = a := by
+    rw [add_comm, Int.add_mul_ediv_right _ _ hD.ne', Int.ediv_eq_zero_of_lt p1 p2, zero_add]
+  have q2 : (b * Λ.index + det2 v p) / Λ.index = b := by
+    rw [add_comm, Int.add_mul_ediv_right _ _ hD.ne', Int.ediv_eq_zero_of_lt p3 p4, zero_add]
+  rw [q1, q2]
+
+lemma pdec_mem (z : ℤ × ℤ) : z - xdec Λ v w z ∈ Pset Λ v w := by
+  have hD := index_pos' Λ hv hw hv0 hprim hdet
+  have e1 : det2 (z - xdec Λ v w z) w = det2 z w % Λ.index := by
+    have : det2 (z - xdec Λ v w z) w =
+        det2 z w - det2 (xdec Λ v w z) w := by simp [det2]; ring
+    rw [this, xdec, det2_comb_w Λ hv hw hv0 hprim hdet, Int.emod_def]; ring
+  have e2 : det2 v (z - xdec Λ v w z) = det2 v z % Λ.index := by
+    rw [det2_sub, xdec, det2_v_comb Λ hv hw hv0 hprim hdet, Int.emod_def]; ring
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [e1]; exact Int.emod_nonneg _ hD.ne'
+  · rw [e1]; exact Int.emod_lt_of_pos _ hD
+  · rw [e2]; exact Int.emod_nonneg _ hD.ne'
+  · rw [e2]; exact Int.emod_lt_of_pos _ hD
+
+lemma Pset_coord {p : ℤ × ℤ} (hp : p ∈ Pset Λ v w) :
+    |(p.1 : ℝ)| ≤ |(v.1 : ℝ)| + |(w.1 : ℝ)| ∧ |(p.2 : ℝ)| ≤ |(v.2 : ℝ)| + |(w.2 : ℝ)| := by
+  have hD := index_pos' Λ hv hw hv0 hprim hdet
+  obtain ⟨p1, p2, p3, p4⟩ := hp
+  have hDr : (0 : ℝ) < (Λ.index : ℤ) := by exact_mod_cast hD
+  set c := det2 p w
+  set d := det2 v p
+  have cr0 : (0 : ℝ) ≤ c := by exact_mod_cast p1
+  have cr1 : (c : ℝ) ≤ (Λ.index : ℤ) := by exact_mod_cast p2.le
+  have dr0 : (0 : ℝ) ≤ d := by exact_mod_cast p3
+  have dr1 : (d : ℝ) ≤ (Λ.index : ℤ) := by exact_mod_cast p4.le
+  have cr : ((Λ.index : ℤ) : ℝ) * p.1 = c * v.1 + d * w.1 := by
+    have : (Λ.index : ℤ) * p.1 = c * v.1 + d * w.1 := by
+      rw [← hdet]; simp only [c, d, det2]; ring
+    exact_mod_cast this
+  have cr2 : ((Λ.index : ℤ) : ℝ) * p.2 = c * v.2 + d * w.2 := by
+    have : (Λ.index : ℤ) * p.2 = c * v.2 + d * w.2 := by
+      rw [← hdet]; simp only [c, d, det2]; ring
+    exact_mod_cast this
+  constructor
+  · have h : ((Λ.index : ℤ) : ℝ) * |(p.1 : ℝ)| ≤ ((Λ.index : ℤ) : ℝ) * (|(v.1 : ℝ)| + |(w.1 : ℝ)|) := by
+      rw [← abs_of_pos hDr, ← abs_mul, cr, abs_of_pos hDr]
+      refine (abs_add_le _ _).trans ?_
+      rw [abs_mul, abs_mul, abs_of_nonneg cr0, abs_of_nonneg dr0]
+      nlinarith [abs_nonneg (v.1 : ℝ), abs_nonneg (w.1 : ℝ)]
+    exact le_of_mul_le_mul_left h hDr
+  · have h : ((Λ.index : ℤ) : ℝ) * |(p.2 : ℝ)| ≤ ((Λ.index : ℤ) : ℝ) * (|(v.2 : ℝ)| + |(w.2 : ℝ)|) := by
+      rw [← abs_of_pos hDr, ← abs_mul, cr2, abs_of_pos hDr]
+      refine (abs_add_le _ _).trans ?_
+      rw [abs_mul, abs_mul, abs_of_nonneg cr0, abs_of_nonneg dr0]
+      nlinarith [abs_nonneg (v.2 : ℝ), abs_nonneg (w.2 : ℝ)]
+    exact le_of_mul_le_mul_left h hDr
+
+lemma xdec_zero_add {p : ℤ × ℤ} (hp : p ∈ Pset Λ v w) : xdec Λ v w p = 0 := by
+  have := xdec_add Λ hv hw hv0 hprim hdet (Λ.zero_mem) hp
+  rwa [zero_add] at this
+
+lemma Pset_card : (Pset Λ v w).ncard = Λ.index := by
+  rw [← Nat.card_coe_set_eq, AddSubgroup.index]
+  apply Nat.card_eq_of_bijective (fun p : Pset Λ v w => (QuotientAddGroup.mk (p : ℤ × ℤ) : (ℤ × ℤ) ⧸ Λ))
+  constructor
+  · rintro ⟨p, hp⟩ ⟨p', hp'⟩ h
+    simp only at h
+    rw [QuotientAddGroup.eq] at h
+    set x := -p + p'
+    have hx' : p' = x + p := by simp [x]
+    have h1 := xdec_add Λ hv hw hv0 hprim hdet h hp
+    rw [← hx', xdec_zero_add Λ hv hw hv0 hprim hdet hp'] at h1
+    have : p' = p := by rw [hx', ← h1, zero_add]
+    exact Subtype.ext this.symm
+  · intro c
+    induction c using QuotientAddGroup.induction_on with
+    | H z =>
+      refine ⟨⟨z - xdec Λ v w z, pdec_mem Λ hv hw hv0 hprim hdet z⟩, ?_⟩
+      simp only
+      rw [QuotientAddGroup.eq]
+      have : -(z - xdec Λ v w z) + z = xdec Λ v w z := by abel
+      rw [this]; exact xdec_mem Λ hv hw z
+
+lemma Pset_finite : (Pset Λ v w).Finite := by
+  have hD : Λ.index ≠ 0 := AddSubgroup.FiniteIndex.index_ne_zero
+  by_contra h
+  have := Set.Infinite.ncard h
+  rw [Pset_card Λ hv hw hv0 hprim hdet] at this
+  exact hD this
+
+lemma count_eq {A : Set (ℤ × ℤ)} (hA : A ⊆ Λ) (hAf : A.Finite) :
+    {z | xdec Λ v w z ∈ A}.ncard = A.ncard * Λ.index := by
+  have himg : {z | xdec Λ v w z ∈ A} = (fun q : (ℤ × ℤ) × (ℤ × ℤ) => q.1 + q.2) '' (A ×ˢ Pset Λ v w) := by
+    ext z
+    constructor
+    · intro hz
+      refine ⟨(xdec Λ v w z, z - xdec Λ v w z), ⟨hz, pdec_mem Λ hv hw hv0 hprim hdet z⟩, ?_⟩
+      simp
+    · rintro ⟨⟨x, q⟩, ⟨hx, hq⟩, rfl⟩
+      show xdec Λ v w (x + q) ∈ A
+      rw [xdec_add Λ hv hw hv0 hprim hdet (hA hx) hq]; exact hx
+  rw [himg, Set.InjOn.ncard_image, Set.ncard_prod, Pset_card Λ hv hw hv0 hprim hdet]
+  rintro ⟨x, q⟩ ⟨hx, hq⟩ ⟨x', q'⟩ ⟨hx', hq'⟩ h
+  simp only at h
+  have h1 := xdec_add Λ hv hw hv0 hprim hdet (hA hx) hq
+  have h2 := xdec_add Λ hv hw hv0 hprim hdet (hA hx') hq'
+  rw [h] at h1
+  have hxx : x = x' := h1.symm.trans h2
+  subst hxx
+  simp only [Prod.mk.injEq, true_and]
+  exact add_left_cancel h
+
+end Decomp
+
+end LatAux
+
+namespace LatAux
+
+/-- the rectangle set -/
+def Aset (Λ : AddSubgroup (ℤ × ℤ)) (y₁ y₂ U₁ U₂ : ℝ) : Set (ℤ × ℤ) :=
+  {v : ℤ × ℤ | v ∈ Λ ∧ y₁ ≤ v.1 ∧ (v.1 : ℝ) ≤ y₁ + U₁ ∧ y₂ ≤ v.2 ∧ (v.2 : ℝ) ≤ y₂ + U₂}
+
+lemma Aset_finite (Λ : AddSubgroup (ℤ × ℤ)) (y₁ y₂ U₁ U₂ : ℝ) : (Aset Λ y₁ y₂ U₁ U₂).Finite :=
+  (Bset_finite y₁ (y₁ + U₁) y₂ (y₂ + U₂)).subset fun x hx => hx.2
+
+/-- Case B: a small rectangle meets at most three lines -/
+lemma caseB (Λ : AddSubgroup (ℤ × ℤ)) [Λ.FiniteIndex] {v : ℤ × ℤ} (hv : v ∈ Λ) (hv0 : v ≠ 0)
+    (hprim : Prim Λ v) (y₁ y₂ U₁ U₂ : ℝ) (hU₁ : 0 ≤ U₁) (hU₂ : 0 ≤ U₂)
+    (hsmall : Real.sqrt (nrm v) * (U₁ + U₂) < 2 * Λ.index) :
+    ((Aset Λ y₁ y₂ U₁ U₂).ncard : ℝ) ≤ 3 * (2 * (U₁ + U₂) / Real.sqrt (nrm v) + 1) := by
+  set l := Real.sqrt (nrm v)
+  have hnv : (1 : ℝ) ≤ (nrm v : ℝ) := by exact_mod_cast nrm_pos hv0
+  have hl0 : 0 < l := Real.sqrt_pos.mpr (by linarith)
+  have hl2 : l ^ 2 = nrm v := Real.sq_sqrt (by linarith)
+  obtain ⟨hdvd, -⟩ := line_structure Λ hv0 hv hprim
+  set A := Aset Λ y₁ y₂ U₁ U₂
+  have hAf := Aset_finite Λ y₁ y₂ U₁ U₂
+  set S := hAf.toFinset
+  have hdiff : ∀ x ∈ A, ∀ x' ∈ A, |((x'.1 - x.1 : ℤ) : ℝ)| ≤ U₁ ∧ |((x'.2 - x.2 : ℤ) : ℝ)| ≤ U₂ := by
+    rintro x ⟨-, a1, a2, a3, a4⟩ x' ⟨-, b1, b2, b3, b4⟩
+    push_cast
+    exact ⟨abs_le.mpr ⟨by linarith, by linarith⟩, abs_le.mpr ⟨by linarith, by linarith⟩⟩
+  have hcoordv : |(v.1 : ℝ)| ≤ l ∧ |(v.2 : ℝ)| ≤ l := by
+    constructor
+    · rw [← Real.sqrt_sq_eq_abs]; apply Real.sqrt_le_sqrt; simp [nrm]; positivity
+    · rw [← Real.sqrt_sq_eq_abs]; apply Real.sqrt_le_sqrt; simp [nrm]; positivity
+  -- the values of `det2 v` on `A`
+  have himg : (S.image (det2 v)).card ≤ 3 := by
+    rcases (S.image (det2 v)).eq_empty_or_nonempty with h | ⟨c₀, hc₀⟩
+    · rw [h]; simp
+    obtain ⟨x₀, hx₀, rfl⟩ := Finset.mem_image.mp hc₀
+    rw [Set.Finite.mem_toFinset] at hx₀
+    refine le_trans (Finset.card_le_card (t := {det2 v x₀ - Λ.index, det2 v x₀, det2 v x₀ + Λ.index})
+      ?_) (Finset.card_le_three)
+    intro c hc
+    obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hc
+    rw [Set.Finite.mem_toFinset] at hx
+    obtain ⟨k, hk⟩ := Int.dvd_sub (hdvd x hx.1) (hdvd x₀ hx₀.1)
+    have hbound : |((det2 v x - det2 v x₀ : ℤ) : ℝ)| ≤ l * (U₁ + U₂) := by
+      obtain ⟨d1, d2⟩ := hdiff x₀ hx₀ x hx
+      have e : det2 v x - det2 v x₀ = v.1 * (x.2 - x₀.2) - v.2 * (x.1 - x₀.1) := by
+        simp [det2]; ring
+      rw [e]; push_cast
+      push_cast at d1 d2
+      calc |(v.1 : ℝ) * (x.2 - x₀.2) - v.2 * (x.1 - x₀.1)|
+          ≤ |(v.1 : ℝ)| * |(x.2 : ℝ) - x₀.2| + |(v.2 : ℝ)| * |(x.1 : ℝ) - x₀.1| := by
+            refine (abs_sub _ _).trans ?_; rw [abs_mul, abs_mul]
+        _ ≤ l * U₂ + l * U₁ := by
+            gcongr
+            · exact hcoordv.1
+            · exact hcoordv.2
+        _ = l * (U₁ + U₂) := by ring
+    rw [hk] at hbound
+    push_cast at hbound
+    have hD : (0 : ℝ) < (Λ.index : ℝ) := by
+      exact_mod_cast Nat.pos_of_ne_zero (AddSubgroup.FiniteIndex.index_ne_zero (H := Λ))
+    have hk2 : |(k : ℝ)| < 2 := by
+      rw [abs_mul, abs_of_pos (by exact_mod_cast hD)] at hbound
+      by_contra h; push Not at h
+      have : (Λ.index : ℝ) * 2 ≤ (Λ.index : ℝ) * |(k : ℝ)| := by nlinarith
+      linarith
+    have hk2' : |k| < 2 := by exact_mod_cast hk2
+    have : k = -1 ∨ k = 0 ∨ k = 1 := by rw [abs_lt] at hk2'; omega
+    simp only [Finset.mem_insert, Finset.mem_singleton]
+    rcases this with rfl | rfl | rfl
+    · left; linarith
+    · right; left; linarith
+    · right; right; linarith
+  -- the fibres
+  have hfib : ∀ c ∈ S.image (det2 v), ((S.filter (fun x => det2 v x = c)).card : ℝ) ≤
+      2 * (U₁ + U₂) / l + 1 := by
+    intro c hc
+    obtain ⟨x₀, hx₀, rfl⟩ := Finset.mem_image.mp hc
+    rw [Set.Finite.mem_toFinset] at hx₀
+    have hn : ∀ x ∈ S.filter (fun x => det2 v x = det2 v x₀), ∃ n : ℤ, x - x₀ = n • v ∧
+        |(n : ℝ)| ≤ (U₁ + U₂) / l := by
+      intro x hx
+      rw [Finset.mem_filter, Set.Finite.mem_toFinset] at hx
+      obtain ⟨n, hn⟩ := hprim _ (Λ.sub_mem hx.1.1 hx₀.1) (by rw [det2_sub, hx.2, sub_self])
+      refine ⟨n, hn, ?_⟩
+      obtain ⟨d1, d2⟩ := hdiff x₀ hx₀ x hx.1
+      have e1 : x.1 - x₀.1 = n * v.1 := by have := congrArg Prod.fst hn; simpa using this
+      have e2 : x.2 - x₀.2 = n * v.2 := by have := congrArg Prod.snd hn; simpa using this
+      rw [e1] at d1; rw [e2] at d2
+      push_cast at d1 d2
+      rw [le_div_iff₀ hl0]
+      have hsq : ((n : ℝ) * l) ^ 2 ≤ (U₁ + U₂) ^ 2 := by
+        rw [mul_pow, hl2]
+        have := sq_abs ((n : ℝ) * v.1); have := sq_abs ((n : ℝ) * v.2)
+        simp only [nrm]; push_cast
+        nlinarith [abs_nonneg ((n : ℝ) * v.1), abs_nonneg ((n : ℝ) * v.2)]
+      have := abs_le_of_sq_le_sq hsq (by positivity)
+      rw [abs_mul, abs_of_pos hl0] at this
+      exact this
+    choose! nf hnf using hn
+    have hinj : Set.InjOn nf ↑(S.filter (fun x => det2 v x = det2 v x₀)) := by
+      intro x hx x' hx' h
+      have h1 := (hnf x hx).1
+      have h2 := (hnf x' hx').1
+      rw [h] at h1
+      have := h1.trans h2.symm
+      exact sub_left_inj.mp this
+    have := Set.ncard_le_ncard_of_injOn nf (t := Iset (-((U₁ + U₂) / l)) ((U₁ + U₂) / l))
+      (fun x hx => ⟨by have := (hnf x hx).2; rw [abs_le] at this; exact this.1,
+        by have := (hnf x hx).2; rw [abs_le] at this; exact this.2⟩) hinj (Iset_finite _ _)
+    rw [Set.ncard_coe_finset] at this
+    have h2 := Iset_card_le (α := -((U₁ + U₂) / l)) (β := (U₁ + U₂) / l)
+      (by have : 0 ≤ (U₁ + U₂) / l := by positivity
+          linarith)
+    have : ((S.filter (fun x => det2 v x = det2 v x₀)).card : ℝ) ≤
+        ((Iset (-((U₁ + U₂) / l)) ((U₁ + U₂) / l)).ncard : ℝ) := by exact_mod_cast this
+    have e : 2 * (U₁ + U₂) / l = (U₁ + U₂) / l + (U₁ + U₂) / l := by ring
+    linarith
+  have hcard := Finset.card_le_mul_card_image S (⌊2 * (U₁ + U₂) / l + 1⌋₊) (fun c hc => by
+    have := hfib c hc
+    exact Nat.le_floor this)
+  have hN : ((Aset Λ y₁ y₂ U₁ U₂).ncard : ℝ) = S.card := by
+    rw [Set.ncard_eq_toFinset_card _ hAf]
+  rw [hN]
+  have h3 : (S.card : ℝ) ≤ (⌊2 * (U₁ + U₂) / l + 1⌋₊ : ℝ) * 3 := by
+    have : S.card ≤ ⌊2 * (U₁ + U₂) / l + 1⌋₊ * 3 := hcard.trans (Nat.mul_le_mul_left _ himg)
+    exact_mod_cast this
+  have hfl : (⌊2 * (U₁ + U₂) / l + 1⌋₊ : ℝ) ≤ 2 * (U₁ + U₂) / l + 1 := Nat.floor_le (by positivity)
+  nlinarith
+
+end LatAux
+
+namespace LatAux
+
+lemma caseA (Λ : AddSubgroup (ℤ × ℤ)) [Λ.FiniteIndex] {v w : ℤ × ℤ} (hv : v ∈ Λ) (hw : w ∈ Λ)
+    (hv0 : v ≠ 0) (hprim : Prim Λ v) (hdet : det2 v w = Λ.index) (y₁ y₂ U₁ U₂ : ℝ)
+    (hU₁ : 0 ≤ U₁) (hU₂ : 0 ≤ U₂) :
+    ((Aset Λ y₁ y₂ U₁ U₂).ncard : ℝ) * Λ.index ≤
+        (U₁ + 2 * (|(v.1 : ℝ)| + |(w.1 : ℝ)|) + 1) * (U₂ + 2 * (|(v.2 : ℝ)| + |(w.2 : ℝ)|) + 1) ∧
+      max 0 (U₁ - 2 * (|(v.1 : ℝ)| + |(w.1 : ℝ)|) - 1) *
+          max 0 (U₂ - 2 * (|(v.2 : ℝ)| + |(w.2 : ℝ)|) - 1) ≤
+        ((Aset Λ y₁ y₂ U₁ U₂).ncard : ℝ) * Λ.index := by
+  set δ₁ := |(v.1 : ℝ)| + |(w.1 : ℝ)|
+  set δ₂ := |(v.2 : ℝ)| + |(w.2 : ℝ)|
+  set A := Aset Λ y₁ y₂ U₁ U₂
+  have hA : A ⊆ Λ := fun x hx => hx.1
+  have hcount := count_eq Λ hv hw hv0 hprim hdet hA (Aset_finite Λ y₁ y₂ U₁ U₂)
+  have hcount' : ((A.ncard : ℝ) * Λ.index) = ({z | xdec Λ v w z ∈ A}.ncard : ℝ) := by
+    rw [hcount]; push_cast; ring
+  rw [hcount']
+  have hpd : ∀ z, |((z - xdec Λ v w z).1 : ℝ)| ≤ δ₁ ∧ |((z - xdec Λ v w z).2 : ℝ)| ≤ δ₂ :=
+    fun z => Pset_coord Λ hv hw hv0 hprim hdet (pdec_mem Λ hv hw hv0 hprim hdet z)
+  have hδ₁ : 0 ≤ δ₁ := by positivity
+  have hδ₂ : 0 ≤ δ₂ := by positivity
+  have hsubU : {z | xdec Λ v w z ∈ A} ⊆ Bset (y₁ - δ₁) (y₁ + U₁ + δ₁) (y₂ - δ₂) (y₂ + U₂ + δ₂) := by
+    intro z hz
+    obtain ⟨-, a1, a2, a3, a4⟩ := hz
+    obtain ⟨b1, b2⟩ := hpd z
+    rw [abs_le] at b1 b2
+    simp only [Prod.fst_sub, Prod.snd_sub, Int.cast_sub] at b1 b2
+    exact ⟨by linarith, by linarith, by linarith, by linarith⟩
+  constructor
+  · have := Set.ncard_le_ncard hsubU (Bset_finite _ _ _ _)
+    have h2 := Bset_card_le (α₁ := y₁ - δ₁) (β₁ := y₁ + U₁ + δ₁) (α₂ := y₂ - δ₂)
+      (β₂ := y₂ + U₂ + δ₂) (by linarith) (by linarith)
+    have : ({z | xdec Λ v w z ∈ A}.ncard : ℝ) ≤ (Bset (y₁ - δ₁) (y₁ + U₁ + δ₁) (y₂ - δ₂) (y₂ + U₂ + δ₂)).ncard := by
+      exact_mod_cast this
+    refine this.trans (h2.trans (le_of_eq ?_))
+    ring
+  · have hsub : Bset (y₁ + δ₁) (y₁ + U₁ - δ₁) (y₂ + δ₂) (y₂ + U₂ - δ₂) ⊆ {z | xdec Λ v w z ∈ A} := by
+      intro z hz
+      obtain ⟨a1, a2, a3, a4⟩ := hz
+      obtain ⟨b1, b2⟩ := hpd z
+      rw [abs_le] at b1 b2
+      simp only [Prod.fst_sub, Prod.snd_sub, Int.cast_sub] at b1 b2
+      exact ⟨xdec_mem Λ hv hw z, by linarith, by linarith, by linarith, by linarith⟩
+    have := Set.ncard_le_ncard hsub ((Bset_finite _ _ _ _).subset hsubU)
+    have h2 := Bset_card_ge (y₁ + δ₁) (y₁ + U₁ - δ₁) (y₂ + δ₂) (y₂ + U₂ - δ₂)
+    have : ((Bset (y₁ + δ₁) (y₁ + U₁ - δ₁) (y₂ + δ₂) (y₂ + U₂ - δ₂)).ncard : ℝ) ≤
+        ({z | xdec Λ v w z ∈ A}.ncard : ℝ) := by exact_mod_cast this
+    refine le_trans (le_of_eq ?_) (h2.trans this)
+    congr 2 <;> ring
+
+end LatAux
+
+namespace LatAux
+
+lemma max_mul_ge (U₁ U₂ a₁ a₂ : ℝ) (hU₁ : 0 ≤ U₁) (hU₂ : 0 ≤ U₂) (ha₁ : 0 ≤ a₁) (ha₂ : 0 ≤ a₂) :
+    U₁ * U₂ - a₁ * U₂ - a₂ * U₁ ≤ max 0 (U₁ - a₁) * max 0 (U₂ - a₂) := by
+  rcases le_total U₁ a₁ with h1 | h1 <;> rcases le_total U₂ a₂ with h2 | h2
+  · rw [max_eq_left (by linarith), zero_mul]; nlinarith
+  · rw [max_eq_left (by linarith), zero_mul]; nlinarith
+  · rw [max_eq_left (by linarith : U₂ - a₂ ≤ 0), mul_zero]; nlinarith
+  · rw [max_eq_right (by linarith), max_eq_right (by linarith)]; nlinarith
+
+lemma part1 (Λ : AddSubgroup (ℤ × ℤ)) [Λ.FiniteIndex] (y₁ y₂ U₁ U₂ : ℝ) (hU₁ : 0 ≤ U₁) (hU₂ : 0 ≤ U₂) :
+    |(rectCount Λ y₁ y₂ U₁ U₂ : ℝ) - U₁ * U₂ / Λ.index| ≤
+      400 * (1 + max U₁ U₂ / shortestLength Λ) := by
+  obtain ⟨v, hv, hv0, hmin⟩ := exists_shortest Λ
+  have hprim := shortest_prim Λ hv hv0 hmin
+  obtain ⟨w, hw, hdet, hred⟩ := exists_reduced Λ hv hv0 hprim
+  obtain ⟨hl1, hlD, hl2D, hδ⟩ := bounds Λ hv hv0 hmin hw hdet hred
+  rw [shortestLength_eq Λ hv hv0 hmin]
+  set l := Real.sqrt (nrm v)
+  set D : ℝ := (Λ.index : ℝ)
+  set M := max U₁ U₂
+  have hl0 : 0 < l := by linarith
+  have hD0 : 0 < D := by linarith
+  have hM1 : U₁ ≤ M := le_max_left _ _
+  have hM2 : U₂ ≤ M := le_max_right _ _
+  have hDl : 1 ≤ D / l := by rw [le_div_iff₀ hl0]; linarith
+  have hN : (rectCount Λ y₁ y₂ U₁ U₂ : ℝ) = ((Aset Λ y₁ y₂ U₁ U₂).ncard : ℝ) := rfl
+  rw [hN]
+  set N : ℝ := ((Aset Λ y₁ y₂ U₁ U₂).ncard : ℝ)
+  have hN0 : 0 ≤ N := by positivity
+  have hMl : 0 ≤ M / l := by positivity
+  by_cases hsmall : l * (U₁ + U₂) < 2 * Λ.index
+  · -- Case B
+    have hB := caseB Λ hv hv0 hprim y₁ y₂ U₁ U₂ hU₁ hU₂ hsmall
+    have hUD : U₁ * U₂ / D ≤ 2 * M / l := by
+      rw [div_le_div_iff₀ hD0 hl0]
+      have : U₁ * U₂ ≤ M * (U₁ + U₂) := by nlinarith
+      have hs' : l * (U₁ + U₂) < 2 * D := hsmall
+      nlinarith
+    have hq : 0 ≤ U₁ * U₂ / D := by positivity
+    have hBb : N ≤ 3 * (2 * (U₁ + U₂) / l + 1) := hB
+    have e1 : 2 * (U₁ + U₂) / l ≤ 4 * (M / l) := by
+      rw [div_le_iff₀ hl0]; rw [mul_div_assoc', div_mul_cancel₀ _ hl0.ne']; linarith
+    have e2 : 2 * M / l = 2 * (M / l) := by ring
+    rw [abs_le]; constructor <;> nlinarith
+  · -- Case A
+    push Not at hsmall
+    have hMD : D / l ≤ M := by
+      rw [div_le_iff₀ hl0]; have : (2 : ℝ) * Λ.index ≤ l * (U₁ + U₂) := hsmall; nlinarith
+    obtain ⟨hup, hlow⟩ := caseA Λ hv hw hv0 hprim hdet y₁ y₂ U₁ U₂ hU₁ hU₂
+    set a₁ := 2 * (|(v.1 : ℝ)| + |(w.1 : ℝ)|) + 1
+    set a₂ := 2 * (|(v.2 : ℝ)| + |(w.2 : ℝ)|) + 1
+    have ha₁ : 0 ≤ a₁ := by positivity
+    have ha₂ : 0 ≤ a₂ := by positivity
+    have ha₁b : a₁ ≤ 17 * (D / l) := by
+      have : 8 * D / l = 8 * (D / l) := by ring
+      simp only [a₁]; nlinarith [abs_nonneg (v.2 : ℝ), abs_nonneg (w.2 : ℝ)]
+    have ha₂b : a₂ ≤ 17 * (D / l) := by
+      have : 8 * D / l = 8 * (D / l) := by ring
+      simp only [a₂]; nlinarith [abs_nonneg (v.1 : ℝ), abs_nonneg (w.1 : ℝ)]
+    have hup' : N * D ≤ (U₁ + a₁) * (U₂ + a₂) := by
+      have := hup; simp only [a₁, a₂, N, D] at *; convert this using 2 <;> ring
+    have hlow' : max 0 (U₁ - a₁) * max 0 (U₂ - a₂) ≤ N * D := by
+      have := hlow; simp only [a₁, a₂, N, D] at *; convert this using 3 <;> ring
+    have hm := max_mul_ge U₁ U₂ a₁ a₂ hU₁ hU₂ ha₁ ha₂
+    -- upper deviation
+    have hdev1 : N - U₁ * U₂ / D ≤ 323 * (M / l) := by
+      have h1 : N - U₁ * U₂ / D ≤ (a₁ * U₂ + a₂ * U₁ + a₁ * a₂) / D := by
+        rw [le_div_iff₀ hD0, sub_mul, div_mul_cancel₀ _ hD0.ne']; nlinarith
+      refine h1.trans ?_
+      rw [div_le_iff₀ hD0]
+      have hDM : D / l * D ≤ M * l * (D / l) := by
+        have : D = D / l * l := by field_simp
+        nlinarith
+      have hsq : a₁ * a₂ ≤ 289 * (D / l) * (D / l) := by nlinarith
+      have hlin : a₁ * U₂ + a₂ * U₁ ≤ 34 * (D / l) * M := by nlinarith
+      have e : (D / l) * (D / l) ≤ M / l * D := by
+        have : (D / l) * (D / l) = (D / l) / l * D := by field_simp
+        rw [this]
+        exact mul_le_mul_of_nonneg_right (div_le_div_of_nonneg_right hMD hl0.le) hD0.le
+      have e2 : D / l * M = M / l * D := by field_simp
+      nlinarith
+    have hdev2 : U₁ * U₂ / D - N ≤ 34 * (M / l) := by
+      have h1 : U₁ * U₂ / D - N ≤ (a₁ * U₂ + a₂ * U₁) / D := by
+        rw [le_div_iff₀ hD0, sub_mul, div_mul_cancel₀ _ hD0.ne']; linarith [hm, hlow']
+      refine h1.trans ?_
+      rw [div_le_iff₀ hD0]
+      have e2 : D / l * M = M / l * D := by field_simp
+      have m1 : a₁ * U₂ ≤ 17 * (D / l) * M := mul_le_mul ha₁b hM2 hU₂ (by positivity)
+      have m2 : a₂ * U₁ ≤ 17 * (D / l) * M := mul_le_mul ha₂b hM1 hU₁ (by positivity)
+      have e3 : 34 * (M / l) * D = 34 * (D / l * M) := by rw [e2]; ring
+      linarith
+    rw [abs_le]; constructor <;> linarith
+
+end LatAux
+
+namespace LatAux
+
+/-- the rescaled norm -/
+noncomputable def Fn (U₁ U₂ : ℝ) (x : ℤ × ℤ) : ℝ := max (|(x.1 : ℝ)| / U₁) (|(x.2 : ℝ)| / U₂)
+
+lemma Fn_zsmul (U₁ U₂ : ℝ) (n : ℤ) (x : ℤ × ℤ) : Fn U₁ U₂ (n • x) = |(n : ℝ)| * Fn U₁ U₂ x := by
+  simp only [Fn, Prod.smul_fst, Prod.smul_snd, smul_eq_mul, Int.cast_mul, abs_mul, mul_div_assoc]
+  rw [mul_max_of_nonneg _ _ (abs_nonneg _)]
+
+lemma part2 (Λ : AddSubgroup (ℤ × ℤ)) [Λ.FiniteIndex] (y₁ y₂ U₁ U₂ : ℝ) (hU₁ : 0 ≤ U₁) (hU₂ : 0 ≤ U₂)
+    (h : ∃ v ∈ Λ, ∃ w ∈ Λ, v.1 * w.2 - v.2 * w.1 ≠ 0 ∧ |(v.1 : ℝ)| ≤ 2 * U₁ ∧
+            |(v.2 : ℝ)| ≤ 2 * U₂ ∧ |(w.1 : ℝ)| ≤ 2 * U₁ ∧ |(w.2 : ℝ)| ≤ 2 * U₂) :
+    (rectCount Λ y₁ y₂ U₁ U₂ : ℝ) ≤ 400 * (U₁ * U₂ / Λ.index) := by
+  obtain ⟨a, ha, b, hb, hab, a1, a2, b1, b2⟩ := h
+  have hU₁p : 0 < U₁ := by
+    rcases hU₁.lt_or_eq with h | h
+    · exact h
+    · exfalso; rw [← h] at a1 b1
+      have : (a.1 : ℝ) = 0 := abs_nonpos_iff.mp (by linarith)
+      have : (b.1 : ℝ) = 0 := abs_nonpos_iff.mp (by linarith)
+      apply hab; have h1 : a.1 = 0 := by exact_mod_cast ‹(a.1 : ℝ) = 0›
+      have h2 : b.1 = 0 := by exact_mod_cast this
+      rw [h1, h2]; ring
+  have hU₂p : 0 < U₂ := by
+    rcases hU₂.lt_or_eq with h | h
+    · exact h
+    · exfalso; rw [← h] at a2 b2
+      have : (a.2 : ℝ) = 0 := abs_nonpos_iff.mp (by linarith)
+      have : (b.2 : ℝ) = 0 := abs_nonpos_iff.mp (by linarith)
+      apply hab; have h1 : a.2 = 0 := by exact_mod_cast ‹(a.2 : ℝ) = 0›
+      have h2 : b.2 = 0 := by exact_mod_cast this
+      rw [h1, h2]; ring
+  set F := Fn U₁ U₂
+  have hFle : ∀ x : ℤ × ℤ, F x ≤ 2 → |(x.1 : ℝ)| ≤ 2 * U₁ ∧ |(x.2 : ℝ)| ≤ 2 * U₂ := by
+    intro x hx
+    simp only [F, Fn, max_le_iff, div_le_iff₀ hU₁p, div_le_iff₀ hU₂p] at hx
+    exact ⟨by linarith, by linarith⟩
+  have hFcoord : ∀ x : ℤ × ℤ, |(x.1 : ℝ)| ≤ F x * U₁ ∧ |(x.2 : ℝ)| ≤ F x * U₂ := by
+    intro x
+    exact ⟨(div_le_iff₀ hU₁p).mp (le_max_left _ _), (div_le_iff₀ hU₂p).mp (le_max_right _ _)⟩
+  have ha0 : a ≠ 0 := by rintro rfl; simp at hab
+  -- the candidates
+  set Cs := (Bset_finite (-(2 * U₁)) (2 * U₁) (-(2 * U₂)) (2 * U₂)).toFinset.filter
+    (fun x => x ∈ Λ ∧ x ≠ 0)
+  have haC : a ∈ Cs := by
+    simp only [Cs, Finset.mem_filter, Set.Finite.mem_toFinset]
+    rw [abs_le] at a1 a2
+    exact ⟨⟨a1.1, a1.2, a2.1, a2.2⟩, ha, ha0⟩
+  obtain ⟨u, huC, humin⟩ := Cs.exists_min_image F ⟨a, haC⟩
+  simp only [Cs, Finset.mem_filter, Set.Finite.mem_toFinset] at huC
+  obtain ⟨-, hu, hu0⟩ := huC
+  have hFa : F a ≤ 2 := by
+    simp only [F, Fn, max_le_iff]
+    exact ⟨by rw [div_le_iff₀ hU₁p]; linarith, by rw [div_le_iff₀ hU₂p]; linarith⟩
+  have hFu2 : F u ≤ 2 := (humin a haC).trans hFa
+  have hmin : ∀ x ∈ Λ, x ≠ 0 → F u ≤ F x := by
+    intro x hx hx0
+    by_contra hlt; push Not at hlt
+    have hx2 := hFle x (hlt.le.trans hFu2)
+    have hxC : x ∈ Cs := by
+      simp only [Cs, Finset.mem_filter, Set.Finite.mem_toFinset]
+      rw [abs_le, abs_le] at hx2
+      exact ⟨⟨hx2.1.1, hx2.1.2, hx2.2.1, hx2.2.2⟩, hx, hx0⟩
+    exact absurd (humin x hxC) (not_le.mpr hlt)
+  have hFupos : 0 < F u := by
+    simp only [F, Fn]
+    by_contra hle; push Not at hle
+    have h1 : |(u.1 : ℝ)| / U₁ ≤ 0 := (le_max_left _ _).trans hle
+    have h2 : |(u.2 : ℝ)| / U₂ ≤ 0 := (le_max_right _ _).trans hle
+    have e1 : (u.1 : ℝ) = 0 := abs_nonpos_iff.mp (by
+      have := (div_le_iff₀ hU₁p).mp h1; linarith)
+    have e2 : (u.2 : ℝ) = 0 := abs_nonpos_iff.mp (by
+      have := (div_le_iff₀ hU₂p).mp h2; linarith)
+    exact hu0 (Prod.ext (by exact_mod_cast e1) (by exact_mod_cast e2))
+  -- `u` is primitive
+  have hprim : Prim Λ u := by
+    refine prim_of_noFrac Λ hu0 hu fun y hy f hf0 hf1 h1 h2 => ?_
+    have r1 : (y.1 : ℝ) = (f : ℝ) * u.1 := by
+      have := congrArg (fun q : ℚ => (q : ℝ)) h1; push_cast at this; exact this
+    have r2 : (y.2 : ℝ) = (f : ℝ) * u.2 := by
+      have := congrArg (fun q : ℚ => (q : ℝ)) h2; push_cast at this; exact this
+    have hf0' : (0 : ℝ) < f := by exact_mod_cast hf0
+    have hf1' : (f : ℝ) < 1 := by exact_mod_cast hf1
+    have hFy : F y = (f : ℝ) * F u := by
+      simp only [F, Fn, r1, r2, abs_mul, abs_of_pos hf0', mul_div_assoc]
+      rw [mul_max_of_nonneg _ _ hf0'.le]
+    have hy0 : y ≠ 0 := by
+      intro hy0
+      have h0 : F y = 0 := by rw [hy0]; simp [F, Fn]
+      have := mul_pos hf0' hFupos
+      linarith [hFy]
+    have := hmin y hy hy0
+    nlinarith
+  obtain ⟨hdvd, w₀, hw₀, hdet⟩ := line_structure Λ hu0 hu hprim
+  have hD0 : (0 : ℝ) < Λ.index := by
+    exact_mod_cast Nat.pos_of_ne_zero (AddSubgroup.FiniteIndex.index_ne_zero (H := Λ))
+  set D : ℝ := (Λ.index : ℝ)
+  -- `D ≤ 8 U₁ U₂`
+  have hD8 : D ≤ 8 * U₁ * U₂ := by
+    obtain ⟨α, β, rfl⟩ := repr_of_mem Λ hu hw₀ hu0 hprim hdet ha
+    obtain ⟨γ, δ, rfl⟩ := repr_of_mem Λ hu hw₀ hu0 hprim hdet hb
+    have e : (α • u + β • w₀).1 * (γ • u + δ • w₀).2 - (α • u + β • w₀).2 * (γ • u + δ • w₀).1 =
+        (α * δ - β * γ) * Λ.index := by rw [← hdet]; simp [det2]; ring
+    rw [e] at hab
+    have hk : α * δ - β * γ ≠ 0 := fun h => hab (by rw [h, zero_mul])
+    have hk1 : (1 : ℝ) ≤ |((α * δ - β * γ : ℤ) : ℝ)| := by
+      rw [← Int.cast_abs]; exact_mod_cast Int.one_le_abs hk
+    have hbound : |(((α * δ - β * γ) * Λ.index : ℤ) : ℝ)| ≤ 8 * U₁ * U₂ := by
+      rw [← e]; push_cast
+      calc |((α • u + β • w₀).1 : ℝ) * (γ • u + δ • w₀).2 - ((α • u + β • w₀).2 : ℝ) * (γ • u + δ • w₀).1|
+          ≤ |((α • u + β • w₀).1 : ℝ)| * |((γ • u + δ • w₀).2 : ℝ)| +
+            |((α • u + β • w₀).2 : ℝ)| * |((γ • u + δ • w₀).1 : ℝ)| := by
+            refine (abs_sub _ _).trans ?_; rw [abs_mul, abs_mul]
+        _ ≤ (2 * U₁) * (2 * U₂) + (2 * U₂) * (2 * U₁) := by gcongr
+        _ = 8 * U₁ * U₂ := by ring
+    push_cast at hbound hk1
+    rw [abs_mul, abs_of_pos hD0] at hbound
+    nlinarith
+  -- `D ≤ 4 F(u) U₁ U₂`
+  have hDF : D ≤ 4 * F u * U₁ * U₂ := by
+    have hc : ∃ c ∈ Λ, det2 u c ≠ 0 ∧ |(c.1 : ℝ)| ≤ 2 * U₁ ∧ |(c.2 : ℝ)| ≤ 2 * U₂ := by
+      by_contra hno; push Not at hno
+      by_cases h1 : det2 u a = 0
+      · by_cases h2 : det2 u b = 0
+        · obtain ⟨n, rfl⟩ := hprim a ha h1
+          obtain ⟨m, rfl⟩ := hprim b hb h2
+          apply hab; simp; ring
+        · exact h2 (by_contra fun hne => hno b hb hne b1 |> fun h => absurd b2 (not_le.mpr h))
+      · exact h1 (by_contra fun hne => hno a ha hne a1 |> fun h => absurd a2 (not_le.mpr h))
+    obtain ⟨c, hc, hcd, c1, c2⟩ := hc
+    obtain ⟨k, hk⟩ := hdvd c hc
+    have hk0 : k ≠ 0 := by rintro rfl; rw [hk, mul_zero] at hcd; exact hcd rfl
+    have hk1 : (1 : ℝ) ≤ |(k : ℝ)| := by rw [← Int.cast_abs]; exact_mod_cast Int.one_le_abs hk0
+    have hbound : |((det2 u c : ℤ) : ℝ)| ≤ 4 * F u * U₁ * U₂ := by
+      obtain ⟨u1, u2⟩ := hFcoord u
+      simp only [det2]; push_cast
+      calc |(u.1 : ℝ) * c.2 - u.2 * c.1| ≤ |(u.1 : ℝ)| * |(c.2 : ℝ)| + |(u.2 : ℝ)| * |(c.1 : ℝ)| := by
+            refine (abs_sub _ _).trans ?_; rw [abs_mul, abs_mul]
+        _ ≤ (F u * U₁) * (2 * U₂) + (F u * U₂) * (2 * U₁) := by gcongr
+        _ = 4 * F u * U₁ * U₂ := by ring
+    rw [hk] at hbound; push_cast at hbound
+    rw [abs_mul, abs_of_pos hD0] at hbound
+    nlinarith
+  -- slicing along `u`
+  have hDz : (Λ.index : ℤ) ≠ 0 := by exact_mod_cast AddSubgroup.FiniteIndex.index_ne_zero (H := Λ)
+  set Fu := F u
+  set A := Aset Λ y₁ y₂ U₁ U₂
+  have hAf := Aset_finite Λ y₁ y₂ U₁ U₂
+  set S := hAf.toFinset
+  have hdiff : ∀ x ∈ A, ∀ x' ∈ A, |((x'.1 - x.1 : ℤ) : ℝ)| ≤ U₁ ∧ |((x'.2 - x.2 : ℤ) : ℝ)| ≤ U₂ := by
+    rintro x ⟨-, a1, a2, a3, a4⟩ x' ⟨-, b1, b2, b3, b4⟩
+    push_cast
+    exact ⟨abs_le.mpr ⟨by linarith, by linarith⟩, abs_le.mpr ⟨by linarith, by linarith⟩⟩
+  obtain ⟨u1, u2⟩ := hFcoord u
+  have himg : ((S.image (det2 u)).card : ℝ) ≤ 4 * Fu * U₁ * U₂ / D + 1 := by
+    rcases (S.image (det2 u)).eq_empty_or_nonempty with h | ⟨c₀, hc₀⟩
+    · rw [h]; simp only [Finset.card_empty, Nat.cast_zero]; positivity
+    obtain ⟨x₀, hx₀, rfl⟩ := Finset.mem_image.mp hc₀
+    rw [Set.Finite.mem_toFinset] at hx₀
+    set X := 2 * Fu * U₁ * U₂ / D
+    have hmaps : ∀ c ∈ (S.image (det2 u) : Set ℤ), (c - det2 u x₀) / (Λ.index : ℤ) ∈ Iset (-X) X := by
+      intro c hc
+      obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hc
+      rw [Set.Finite.mem_toFinset] at hx
+      obtain ⟨k, hk⟩ := Int.dvd_sub (hdvd x hx.1) (hdvd x₀ hx₀.1)
+      rw [hk, Int.mul_ediv_cancel_left _ hDz]
+      have hb : |((det2 u x - det2 u x₀ : ℤ) : ℝ)| ≤ 2 * Fu * U₁ * U₂ := by
+        obtain ⟨d1, d2⟩ := hdiff x₀ hx₀ x hx
+        have e : det2 u x - det2 u x₀ = u.1 * (x.2 - x₀.2) - u.2 * (x.1 - x₀.1) := by
+          simp [det2]; ring
+        rw [e]; push_cast; push_cast at d1 d2
+        calc |(u.1 : ℝ) * (x.2 - x₀.2) - u.2 * (x.1 - x₀.1)|
+            ≤ |(u.1 : ℝ)| * |(x.2 : ℝ) - x₀.2| + |(u.2 : ℝ)| * |(x.1 : ℝ) - x₀.1| := by
+              refine (abs_sub _ _).trans ?_; rw [abs_mul, abs_mul]
+          _ ≤ (Fu * U₁) * U₂ + (Fu * U₂) * U₁ := by gcongr
+          _ = 2 * Fu * U₁ * U₂ := by ring
+      rw [hk] at hb; push_cast at hb
+      rw [abs_mul, abs_of_pos hD0] at hb
+      have hkX : |(k : ℝ)| ≤ X := by rw [le_div_iff₀ hD0]; linarith
+      rw [abs_le] at hkX
+      exact ⟨hkX.1, hkX.2⟩
+    have hinj : Set.InjOn (fun c => (c - det2 u x₀) / (Λ.index : ℤ)) (S.image (det2 u) : Set ℤ) := by
+      intro c hc c' hc' h
+      obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hc
+      obtain ⟨x', hx', rfl⟩ := Finset.mem_image.mp hc'
+      rw [Set.Finite.mem_toFinset] at hx hx'
+      obtain ⟨k, hk⟩ := Int.dvd_sub (hdvd x hx.1) (hdvd x₀ hx₀.1)
+      obtain ⟨k', hk'⟩ := Int.dvd_sub (hdvd x' hx'.1) (hdvd x₀ hx₀.1)
+      simp only at h
+      rw [hk, hk', Int.mul_ediv_cancel_left _ hDz,
+        Int.mul_ediv_cancel_left _ hDz] at h
+      have : det2 u x - det2 u x₀ = det2 u x' - det2 u x₀ := by rw [hk, hk', h]
+      linarith
+    have := Set.ncard_le_ncard_of_injOn _ hmaps hinj (Iset_finite _ _)
+    rw [Set.ncard_coe_finset] at this
+    have h2 := Iset_card_le (α := -X) (β := X) (by have : 0 ≤ X := by positivity
+                                                   linarith)
+    have : ((S.image (det2 u)).card : ℝ) ≤ ((Iset (-X) X).ncard : ℝ) := by exact_mod_cast this
+    have e : 4 * Fu * U₁ * U₂ / D = X + X := by simp only [X]; ring
+    linarith
+  have hfib : ∀ c ∈ S.image (det2 u), ((S.filter (fun x => det2 u x = c)).card : ℝ) ≤ 2 / Fu + 1 := by
+    intro c hc
+    obtain ⟨x₀, hx₀, rfl⟩ := Finset.mem_image.mp hc
+    rw [Set.Finite.mem_toFinset] at hx₀
+    have hn : ∀ x ∈ S.filter (fun x => det2 u x = det2 u x₀), ∃ n : ℤ, x - x₀ = n • u ∧
+        |(n : ℝ)| ≤ 1 / Fu := by
+      intro x hx
+      rw [Finset.mem_filter, Set.Finite.mem_toFinset] at hx
+      obtain ⟨n, hn⟩ := hprim _ (Λ.sub_mem hx.1.1 hx₀.1) (by rw [det2_sub, hx.2, sub_self])
+      refine ⟨n, hn, ?_⟩
+      obtain ⟨d1, d2⟩ := hdiff x₀ hx₀ x hx.1
+      have hF1 : Fn U₁ U₂ (x - x₀) ≤ 1 :=
+        max_le (by rw [div_le_one hU₁p]; simpa using d1) (by rw [div_le_one hU₂p]; simpa using d2)
+      rw [hn, Fn_zsmul] at hF1
+      rw [le_div_iff₀ hFupos]; exact hF1
+    choose! nf hnf using hn
+    have hinj : Set.InjOn nf ↑(S.filter (fun x => det2 u x = det2 u x₀)) := by
+      intro x hx x' hx' h
+      have h1 := (hnf x hx).1
+      have h2 := (hnf x' hx').1
+      rw [h] at h1
+      exact sub_left_inj.mp (h1.trans h2.symm)
+    have := Set.ncard_le_ncard_of_injOn nf (t := Iset (-(1 / Fu)) (1 / Fu))
+      (fun x hx => ⟨by have := (hnf x hx).2; rw [abs_le] at this; exact this.1,
+        by have := (hnf x hx).2; rw [abs_le] at this; exact this.2⟩) hinj (Iset_finite _ _)
+    rw [Set.ncard_coe_finset] at this
+    have h2 := Iset_card_le (α := -(1 / Fu)) (β := 1 / Fu)
+      (by have : 0 ≤ 1 / Fu := by positivity
+          linarith)
+    have : ((S.filter (fun x => det2 u x = det2 u x₀)).card : ℝ) ≤
+        ((Iset (-(1 / Fu)) (1 / Fu)).ncard : ℝ) := by exact_mod_cast this
+    have e : 2 / Fu = 1 / Fu + 1 / Fu := by ring
+    linarith
+  have hcard := Finset.card_le_mul_card_image S (⌊2 / Fu + 1⌋₊) (fun c hc => Nat.le_floor (hfib c hc))
+  have hN : ((rectCount Λ y₁ y₂ U₁ U₂ : ℕ) : ℝ) = S.card := by
+    show ((A.ncard : ℕ) : ℝ) = _
+    rw [Set.ncard_eq_toFinset_card _ hAf]
+  rw [hN]
+  have hfl : (⌊2 / Fu + 1⌋₊ : ℝ) ≤ 2 / Fu + 1 := Nat.floor_le (by positivity)
+  have h3 : (S.card : ℝ) ≤ (2 / Fu + 1) * (4 * Fu * U₁ * U₂ / D + 1) := by
+    have : (S.card : ℝ) ≤ (⌊2 / Fu + 1⌋₊ : ℝ) * (S.image (det2 u)).card := by exact_mod_cast hcard
+    refine this.trans (mul_le_mul hfl himg (by positivity) (by positivity))
+  refine h3.trans ?_
+  set x := U₁ * U₂ / D
+  have hx1 : 1 ≤ 8 * x := by simp only [x]; rw [mul_div_assoc', le_div_iff₀ hD0]; linarith
+  have hx2 : 2 / Fu ≤ 8 * x := by
+    rw [div_le_iff₀ hFupos]; simp only [x]
+    rw [show 8 * (U₁ * U₂ / D) * Fu = 2 * (4 * Fu * U₁ * U₂) / D by ring, le_div_iff₀ hD0]
+    linarith
+  have hx3 : 4 * Fu * U₁ * U₂ / D = 4 * Fu * x := by simp only [x]; ring
+  have hx0 : 0 ≤ x := by positivity
+  rw [hx3]
+  have e : (2 / Fu + 1) * (4 * Fu * x + 1) = 8 * x + 4 * Fu * x + 2 / Fu + 1 := by
+    field_simp; ring
+  rw [e]
+  nlinarith
+
+end LatAux
+
+open LatAux in
 /-- §2: planar lattice count: `U₁U₂/D₀ + O(1 + max(U₁,U₂)/l)`; and `O(U₁U₂/D₀)` when the
 centered box `|x_i| ≤ 2U_i` contains two independent lattice vectors. -/
 theorem lattice_count :
@@ -3060,8 +4119,9 @@ theorem lattice_count :
           C * (1 + max U₁ U₂ / shortestLength Λ) ∧
         ((∃ v ∈ Λ, ∃ w ∈ Λ, v.1 * w.2 - v.2 * w.1 ≠ 0 ∧ |(v.1 : ℝ)| ≤ 2 * U₁ ∧
             |(v.2 : ℝ)| ≤ 2 * U₂ ∧ |(w.1 : ℝ)| ≤ 2 * U₁ ∧ |(w.2 : ℝ)| ≤ 2 * U₂) →
-          (rectCount Λ y₁ y₂ U₁ U₂ : ℝ) ≤ C * (U₁ * U₂ / Λ.index)) := by
-  sorry
+          (rectCount Λ y₁ y₂ U₁ U₂ : ℝ) ≤ C * (U₁ * U₂ / Λ.index)) :=
+  ⟨400, fun Λ _ y₁ y₂ U₁ U₂ hU₁ hU₂ =>
+    ⟨part1 Λ y₁ y₂ U₁ U₂ hU₁ hU₂, part2 Λ y₁ y₂ U₁ U₂ hU₁ hU₂⟩⟩
 
 /-! ## §3. The second moment -/
 

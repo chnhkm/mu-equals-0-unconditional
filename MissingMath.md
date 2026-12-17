@@ -114,7 +114,7 @@ is stated (`integrableOn_modSym`).
 
 ## G. Phase 2 status of the §2 lemmas
 
-* Proved in `Solution.lean`: `height_packing`, `tame_rank_le_two`, `tail`.
+* Proved in `Solution.lean`: `height_packing`, `tame_rank_le_two`, `tail`, `lattice_count`.
 * `line_bound` is **blocked by the Ramanujan bound at finitely many primes.** The bound must hold
   uniformly in `a`, so it needs `|λ_f(ℓ^k)| ≤ k + 1` at every prime `ℓ`.
   * At almost all primes this follows from `IsNewformOf` together with the Hasse bound (Tau Ceti).
@@ -125,9 +125,19 @@ is stated (`integrableOn_modSym`).
     modularity or Chebotarev for the Galois representations. None of these is available.
   * The other ingredient, the mean-square bound `Σ_{n ≤ x} |λ_f(n)|² ≪ x`, is available: it follows
     from Mathlib's `CuspFormClass.exists_sum_range_norm_sq_qExpansion_coeff_le` by partial summation.
-* `lattice_count` is elementary but long. Planned route:
-  * a reduced basis, from Tau Ceti's `ZLattice.IsShortestPair`;
-  * slicing along the shortest vector, for the small-diameter case and for the second assertion via
-    anisotropic rescaling;
-  * a fundamental-parallelogram volume comparison, through Mathlib's `ZSpan.isAddFundamentalDomain`,
-    for the case `diam R ≥ D₀/l`.
+* `lattice_count` is proved with constant `C = 400`, by a direct discrete argument; no measure
+  theory and no Tau Ceti lattice API is used.
+  * Index and determinant: for a primitive `u ∈ Λ`, every `x ∈ Λ` has `D₀ ∣ det(u, x)`, and some
+    `w ∈ Λ` has `det(u, w) = D₀` (Mathlib's `AddSubgroup.index_eq_natAbs_det`).
+  * A shortest vector `v` (so `l² = |v|²`) and a reduced partner `w` with `2|v·w| ≤ |v|²` give
+    `1 ≤ l`, `l² ≤ 2D₀` and `|v₁| + |v₂| + |w₁| + |w₂| ≤ 8D₀/l`.
+  * First assertion, small box (`l(U₁ + U₂) < 2D₀`): the box meets at most three lines parallel
+    to `v`, and each line in at most `2(U₁ + U₂)/l + 1` points.
+  * First assertion, large box: every `z ∈ ℤ²` is uniquely a point of `Λ` plus one of the `D₀`
+    integer points `av + bw` with `0 ≤ a, b < 1`. Hence `D₀` times the count lies between the
+    numbers of integer points of the box shrunk and enlarged by `2(|v_i| + |w_i|) + 1` in the
+    `i`-th coordinate, which gives `U₁U₂/D₀ + O(1 + max(U₁,U₂)/l)`.
+  * Second assertion: take `u ∈ Λ \ {0}` minimising `F(u) = max(|u₁|/U₁, |u₂|/U₂)`. The box meets
+    at most `4F(u)U₁U₂/D₀ + 1` lines parallel to `u`, each in at most `2/F(u) + 1` points. The two
+    hypothesised independent vectors give `F(u) ≤ 2`, `D₀ ≤ 8U₁U₂` and `D₀ ≤ 4F(u)U₁U₂`, so the
+    product is at most `32 U₁U₂/D₀`.

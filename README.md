@@ -45,7 +45,13 @@ The challenge was frozen at the start of Phase 2. It must not be modified:
 Proved, each axiom-clean (`#print axioms`: `propext`, `Classical.choice`, `Quot.sound`):
 `ap_eq_zero_of_dvd`, `unitRoot_spec`, `delta_reduction_bijective`,
 `generator_generates_quotient`, `spacing`, `ordinaryInterpolant_unique`,
-`signedInterpolant_unique`, `Xchars_facts`, `gap_of_ordinary`, `gap_of_signed`, `integrableOn_modSym`, `birch`, `fourier`, `height_packing`, `tame_rank_le_two`, `tail` (16 / 32).
+`signedInterpolant_unique`, `Xchars_facts`, `gap_of_ordinary`, `gap_of_signed`, `integrableOn_modSym`, `birch`, `fourier`, `height_packing`, `tame_rank_le_two`, `tail`, `lattice_count` (17 / 32).
 
 Latest `lake comparator`: `compare_statements` succeeds; `check_axioms` fails on `sorryAx`
-from the 16 remaining targets.
+from the 15 remaining targets.
+
+`Solution.lean` has more imports than `Challenge.lean`. One of them makes the instance
+`IsDomain.of_isSimpleRing` available, and instance search inside the definition `Xchars` then finds
+it, so the auxiliary proof `Xchars._proof_1` no longer matched the challenge. `Solution.lean` erases
+that instance for the definition `Xchars` alone (`attribute [-instance] IsDomain.of_isSimpleRing in`);
+the definition's text is unchanged.
