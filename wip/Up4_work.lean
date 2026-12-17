@@ -1733,4 +1733,157 @@ lemma bad_count (B Cs : ℝ) (hCs : 0 ≤ Cs) (hj : 2 ≤ j)
         rw [Finset.sum_const, Finset.sum_const, nsmul_eq_mul, nsmul_eq_mul, card_Ds p j (by omega)]
         ring
 
+/-- **(fourth moment)** `Σ_{a ≤ X} |λ_f(a)|⁴ ≤ C₁⁴ X (1 + log X)^{255}` from `|λ_f(a)| ≤ C₁ d(a)²` -/
+lemma lam_fourth_sum {M : ℕ} [NeZero M] (F : Newform M 2) (C₁ : ℝ) (hC₁ : 0 ≤ C₁)
+    (hlam : ∀ n : ℕ, 1 ≤ n → ‖lam F n‖ ≤ C₁ * (n.divisors.card : ℝ) ^ 2) (X : ℝ) (hX : 1 ≤ X) :
+    ∑ a ∈ Finset.Icc 1 ⌊X⌋₊, ‖lam F a‖ ^ 4 ≤ C₁ ^ 4 * (X * (1 + Real.log X) ^ 255) := by
+  have hI : Finset.Icc 1 ⌊X⌋₊ = Finset.Ioc 0 ⌊X⌋₊ := by
+    ext a; simp only [Finset.mem_Icc, Finset.mem_Ioc]; omega
+  rw [hI]
+  have hz := ArithmeticFunction.sum_Ioc_zeta_pow_le_mul_one_add_log_pow (2 ^ 8) hX
+  have hpt : ∀ a ∈ Finset.Ioc 0 ⌊X⌋₊, ‖lam F a‖ ^ 4 ≤
+      C₁ ^ 4 * (((ArithmeticFunction.zeta ^ 2 ^ 8 : ArithmeticFunction ℕ) a : ℕ) : ℝ) := by
+    intro a ha
+    have ha1 : 1 ≤ a := (Finset.mem_Ioc.mp ha).1
+    have h1 : ‖lam F a‖ ^ 4 ≤ (C₁ * (a.divisors.card : ℝ) ^ 2) ^ 4 :=
+      pow_le_pow_left₀ (norm_nonneg _) (hlam a ha1) 4
+    have h2 : ((a.divisors.card : ℝ) ^ 8) ≤
+        (((ArithmeticFunction.zeta ^ 2 ^ 8 : ArithmeticFunction ℕ) a : ℕ) : ℝ) := by
+      exact_mod_cast ArithmeticFunction.card_divisors_pow_le_zeta_pow 8 (by omega)
+    calc ‖lam F a‖ ^ 4 ≤ (C₁ * (a.divisors.card : ℝ) ^ 2) ^ 4 := h1
+      _ = C₁ ^ 4 * (a.divisors.card : ℝ) ^ 8 := by ring
+      _ ≤ _ := mul_le_mul_of_nonneg_left h2 (by positivity)
+  calc ∑ a ∈ Finset.Ioc 0 ⌊X⌋₊, ‖lam F a‖ ^ 4
+      ≤ ∑ a ∈ Finset.Ioc 0 ⌊X⌋₊, C₁ ^ 4 *
+          (((ArithmeticFunction.zeta ^ 2 ^ 8 : ArithmeticFunction ℕ) a : ℕ) : ℝ) :=
+        Finset.sum_le_sum hpt
+    _ = C₁ ^ 4 * ∑ a ∈ Finset.Ioc 0 ⌊X⌋₊,
+          (((ArithmeticFunction.zeta ^ 2 ^ 8 : ArithmeticFunction ℕ) a : ℕ) : ℝ) := by
+        rw [Finset.mul_sum]
+    _ ≤ C₁ ^ 4 * (X * (1 + Real.log X) ^ (2 ^ 8 - 1)) :=
+        mul_le_mul_of_nonneg_left hz (by positivity)
+    _ = _ := by norm_num
+
+/-- the projection to the coordinates `(i, l)` -/
+def proj (i l : Fin 4) (x : Fin 4 → ℤ) : ℤ × ℤ := (x i, x l)
+
+/-- the solutions in the dyadic box `κ` -/
+noncomputable def SolB (β : ℝ) (η : Fin 4 → (ZMod (p ^ j))ˣ) (κ : Fin 4 → ℕ) :
+    Finset (Fin 4 → ℕ) :=
+  (Sol p j β η).filter (fun n => ∀ k, Nat.log 2 (n k) = κ k)
+
+lemma box_bounds {β : ℝ} {η : Fin 4 → (ZMod (p ^ j))ˣ} {κ : Fin 4 → ℕ} {n : Fin 4 → ℕ}
+    (hn : n ∈ SolB p j β η κ) (k : Fin 4) : 2 ^ (κ k) ≤ n k ∧ n k < 2 ^ (κ k + 1) := by
+  obtain ⟨hs, hk⟩ := Finset.mem_filter.mp hn
+  have h1 := (Sol_bound p j hs k).1
+  rw [← hk k]
+  exact ⟨Nat.pow_log_le_self 2 (by omega), Nat.lt_pow_succ_log_self (by norm_num) _⟩
+
+lemma minor_comb (r1 r2 : Fin 4 → ℤ) (a b c d : ℤ) (i l : Fin 4) :
+    (a • r1 + b • r2) i * (c • r1 + d • r2) l - (a • r1 + b • r2) l * (c • r1 + d • r2) i =
+      (a * d - b * c) * Dm r1 r2 i l := by
+  simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, Dm]; ring
+
+/-- **(box count)** in a box spanned by two independent solutions, the solutions number at most
+`C · U_i U_l / |D_il|` (second assertion of `lattice_count`) -/
+lemma box_count (Clc : ℝ) (hLC : ∀ Λ : AddSubgroup (ℤ × ℤ), Λ.FiniteIndex → ∀ y₁ y₂ U₁ U₂ : ℝ,
+      0 ≤ U₁ → 0 ≤ U₂ → ((∃ v ∈ Λ, ∃ w ∈ Λ, v.1 * w.2 - v.2 * w.1 ≠ 0 ∧ |(v.1 : ℝ)| ≤ 2 * U₁ ∧
+        |(v.2 : ℝ)| ≤ 2 * U₂ ∧ |(w.1 : ℝ)| ≤ 2 * U₁ ∧ |(w.2 : ℝ)| ≤ 2 * U₂) →
+          (rectCount Λ y₁ y₂ U₁ U₂ : ℝ) ≤ Clc * (U₁ * U₂ / Λ.index)))
+    {β : ℝ} {η : Fin 4 → (ZMod (p ^ j))ˣ} {r1 r2 : Fin 4 → ℤ} (h : PB p j β η r1 r2)
+    (i l : Fin 4) (hD : Dm r1 r2 i l ≠ 0) (κ : Fin 4 → ℕ) {n' m' : Fin 4 → ℕ}
+    (hn' : n' ∈ Sol p j β η) (hm' : m' ∈ Sol p j β η)
+    (hbn : ∀ k, n' k < 2 ^ (κ k + 1)) (hbm : ∀ k, m' k < 2 ^ (κ k + 1)) {i0 l0 : Fin 4}
+    (hdet0 : (n' i0 : ℤ) * m' l0 - n' l0 * m' i0 ≠ 0) :
+    ((SolB p j β η κ).card : ℝ) ≤
+      Clc * ((2 : ℝ) ^ (κ i) * (2 : ℝ) ^ (κ l) / |((Dm r1 r2 i l : ℤ) : ℝ)|) := by
+  set Λ := AddSubgroup.zmultiples (proj i l r1) ⊔ AddSubgroup.zmultiples (proj i l r2)
+  have hspan : ∀ x ∈ Λ, ∃ a b : ℤ, x = a • proj i l r1 + b • proj i l r2 := by
+    intro x hx
+    obtain ⟨y, hy, z, hz, rfl⟩ := AddSubgroup.mem_sup.mp hx
+    obtain ⟨a, rfl⟩ := AddSubgroup.mem_zmultiples_iff.mp hy
+    obtain ⟨b, rfl⟩ := AddSubgroup.mem_zmultiples_iff.mp hz
+    exact ⟨a, b, rfl⟩
+  have hdet2 : LatAux.det2 (proj i l r1) (proj i l r2) = Dm r1 r2 i l := by
+    simp [LatAux.det2, proj, Dm]
+  have hidx : Λ.index = (Dm r1 r2 i l).natAbs := by
+    rw [← hdet2]
+    exact index_of_pair Λ _ _ (AddSubgroup.mem_sup_left (AddSubgroup.mem_zmultiples _))
+      (AddSubgroup.mem_sup_right (AddSubgroup.mem_zmultiples _)) (by rw [hdet2]; exact hD) hspan
+  have hfin : Λ.FiniteIndex := ⟨by rw [hidx]; exact Int.natAbs_ne_zero.mpr hD⟩
+  have hmemΛ : ∀ x ∈ Sol p j β η, proj i l (toZ x) ∈ Λ := by
+    intro x hx
+    obtain ⟨a, b, hab⟩ := h.2.2 x hx
+    rw [hab]
+    exact Λ.add_mem (Λ.zsmul_mem (AddSubgroup.mem_sup_left (AddSubgroup.mem_zmultiples _)) a)
+      (Λ.zsmul_mem (AddSubgroup.mem_sup_right (AddSubgroup.mem_zmultiples _)) b)
+  -- injectivity of the projection on the solutions
+  have hinj : Set.InjOn (fun x => proj i l (toZ x)) (Sol p j β η : Set (Fin 4 → ℕ)) := by
+    intro x hx y hy hxy
+    rw [Finset.mem_coe] at hx hy
+    obtain ⟨a, b, hab⟩ := h.2.2 x hx
+    obtain ⟨c, d, hcd⟩ := h.2.2 y hy
+    simp only [proj, hab, hcd, Prod.mk.injEq, Pi.add_apply, Pi.smul_apply, smul_eq_mul] at hxy
+    obtain ⟨e1, e2⟩ := hxy
+    have hac : (a - c) * Dm r1 r2 i l = 0 := by unfold Dm; linear_combination r2 l * e1 - r2 i * e2
+    have hbd : (b - d) * Dm r1 r2 i l = 0 := by unfold Dm; linear_combination r1 i * e2 - r1 l * e1
+    have ha : a = c := by have := (mul_eq_zero.mp hac).resolve_right hD; omega
+    have hb : b = d := by have := (mul_eq_zero.mp hbd).resolve_right hD; omega
+    funext k
+    have := congrFun hab k
+    have := congrFun hcd k
+    simp only [toZ, Pi.add_apply, Pi.smul_apply, smul_eq_mul] at *
+    have : (x k : ℤ) = y k := by rw [‹(x k : ℤ) = _›, ‹(y k : ℤ) = _›, ha, hb]
+    exact_mod_cast this
+  -- the two independent box vectors
+  obtain ⟨a1, b1, e1⟩ := h.2.2 n' hn'
+  obtain ⟨a2, b2, e2⟩ := h.2.2 m' hm'
+  have hcoef : a1 * b2 - b1 * a2 ≠ 0 := by
+    intro h0
+    apply hdet0
+    have := minor_comb r1 r2 a1 b1 a2 b2 i0 l0
+    rw [← e1, ← e2, h0, zero_mul] at this
+    simpa [toZ] using this
+  have hvw : (proj i l (toZ n')).1 * (proj i l (toZ m')).2 -
+      (proj i l (toZ n')).2 * (proj i l (toZ m')).1 ≠ 0 := by
+    have := minor_comb r1 r2 a1 b1 a2 b2 i l
+    rw [← e1, ← e2] at this
+    simp only [proj]
+    rw [this]
+    exact mul_ne_zero hcoef hD
+  have hU : ∀ k, (0 : ℝ) ≤ (2 : ℝ) ^ (κ k) := fun k => by positivity
+  have hbox : ∀ (x : Fin 4 → ℕ), (∀ k, x k < 2 ^ (κ k + 1)) → ∀ k,
+      |((toZ x k : ℤ) : ℝ)| ≤ 2 * (2 : ℝ) ^ (κ k) := by
+    intro x hx k
+    simp only [toZ, Int.cast_natCast]
+    rw [abs_of_nonneg (Nat.cast_nonneg _)]
+    have : (x k : ℝ) < (2 : ℝ) ^ (κ k + 1) := by exact_mod_cast hx k
+    rw [pow_succ] at this; linarith
+  have hrect := hLC Λ hfin (2 ^ (κ i)) (2 ^ (κ l)) (2 ^ (κ i)) (2 ^ (κ l)) (hU i) (hU l)
+    ⟨_, hmemΛ n' hn', _, hmemΛ m' hm', hvw, hbox n' hbn i, hbox n' hbn l, hbox m' hbm i,
+      hbox m' hbm l⟩
+  rw [hidx, Nat.cast_natAbs, Int.cast_abs] at hrect
+  refine le_trans ?_ hrect
+  -- the solutions of the box inject into the rectangle
+  have hsub : ((SolB p j β η κ).image (fun x => proj i l (toZ x)) : Set (ℤ × ℤ)) ⊆
+      LatAux.Aset Λ (2 ^ (κ i)) (2 ^ (κ l)) (2 ^ (κ i)) (2 ^ (κ l)) := by
+    intro v hv
+    obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hv)
+    have hxs := (Finset.mem_filter.mp hx).1
+    have bi := box_bounds p j hx i
+    have bl := box_bounds p j hx l
+    refine ⟨hmemΛ x hxs, ?_, ?_, ?_, ?_⟩ <;> simp only [proj, toZ, Int.cast_natCast]
+    · exact_mod_cast bi.1
+    · have : (x i : ℝ) < (2 : ℝ) ^ (κ i + 1) := by exact_mod_cast bi.2
+      rw [pow_succ] at this; linarith
+    · exact_mod_cast bl.1
+    · have : (x l : ℝ) < (2 : ℝ) ^ (κ l + 1) := by exact_mod_cast bl.2
+      rw [pow_succ] at this; linarith
+  have hcard : (SolB p j β η κ).card =
+      ((SolB p j β η κ).image (fun x => proj i l (toZ x))).card :=
+    (Finset.card_image_of_injOn (hinj.mono fun x hx => (Finset.mem_filter.mp hx).1)).symm
+  have := Set.ncard_le_ncard hsub (LatAux.Aset_finite Λ _ _ _ _)
+  rw [Set.ncard_coe_finset, ← hcard] at this
+  exact_mod_cast this
+
 end MuZero.Up4C
