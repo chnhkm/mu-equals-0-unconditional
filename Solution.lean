@@ -28,6 +28,7 @@ import Mathlib.NumberTheory.LSeries.Nonvanishing
 import Mathlib.GroupTheory.FiniteAbelian.Duality
 import TauCeti.NumberTheory.ModularForms.ModularSymbols.Period.Integral
 import TauCeti.NumberTheory.ModularForms.Cusps.Basic
+import TauCeti.NumberTheory.ModularForms.Newforms.Conjugate
 
 set_option autoImplicit false
 
@@ -885,6 +886,104 @@ theorem Xchars_facts (p : ℕ) [Fact p.Prime] (hp : p ≠ 2) (j : ℕ) (hj : 2 �
       rw [← Complex.ofReal_pow, Real.sq_sqrt (by positivity)]
       push_cast; ring
 
+namespace BirchAux
+open scoped ZMod
+variable {M : ℕ} [NeZero M] (F : Newform M 2)
+
+/-- `Λ(x) = ∫_0^∞ f(x + it) dt` -/
+noncomputable def Lam (x : ℚ) : ℂ :=
+  ∫ t in Set.Ioi (0 : ℝ), (F.toCuspForm : ℍ → ℂ) (ofComplex ((x : ℂ) + (t : ℂ) * I))
+
+lemma twistedL_eq (E : WeierstrassCurve ℚ) [E.IsElliptic] {q : ℕ} [NeZero q] (ψ : DirichletCharacter ℂ q) :
+    twistedL F ψ = 2 * Real.pi * (q : ℂ)⁻¹ *
+      ∑ a : ZMod q, 𝓕 (fun x : ZMod q => ψ x) a *
+        Lam F ((a.val : ℚ) / q) := by
+  unfold twistedL
+  rw [ModularForm.L_apply_of_ne_zero _ _ one_ne_zero, CuspForm.Λ_eq_mellin, Gammaℂ_one]
+  have hint : Set.EqOn (fun t : ℝ => (t : ℂ) ^ ((1 : ℂ) - 1) •
+      (CuspForm.twist (L := M * q * q) (fun x : ZMod q => ψ x) (Dvd.intro q rfl)
+        (Dvd.intro_left M (by ring)) F.toCuspForm) (ofComplex (I * t)))
+      (fun t : ℝ => (q : ℂ)⁻¹ * ∑ a : ZMod q, 𝓕 (fun x : ZMod q => ψ x) a *
+        (F.toCuspForm : ℍ → ℂ) (ofComplex ((((a.val : ℚ) / q : ℚ) : ℂ) + (t : ℂ) * I)))
+      (Set.Ioi 0) := by
+    intro t ht
+    simp only [sub_self, cpow_zero, one_smul]
+    rw [CuspForm.twist_apply]
+    congr 2; ext a; congr 2
+    ext
+    rw [ofComplex_apply_of_im_pos (by simpa using ht), ofComplex_apply_of_im_pos (by simpa using ht)]
+    simp only [coe_vadd]
+    push_cast
+    ring_nf
+  rw [mellin, MeasureTheory.setIntegral_congr_fun measurableSet_Ioi hint,
+    MeasureTheory.integral_const_mul, MeasureTheory.integral_finsetSum]
+  · simp only [MeasureTheory.integral_const_mul, Lam]
+    rw [one_div, div_inv_eq_mul]
+    ring
+  · intro a _
+    exact (integrableOn_modSym E F _).const_mul _
+
+lemma Lam_neg (hχ : F.χ = 1) (x : ℚ) : Lam F (-x) = starRingEnd ℂ (Lam F x) := by
+  unfold Lam
+  rw [← integral_conj]
+  refine MeasureTheory.setIntegral_congr_fun measurableSet_Ioi fun t ht => ?_
+  have ht' : (0 : ℝ) < t := ht
+  have h1 : ∀ τ : ℍ, (F.toCuspForm : ℍ → ℂ) τ =
+      starRingEnd ℂ ((F.toCuspForm : ℍ → ℂ) (UpperHalfPlane.J • τ)) := fun τ => by
+    conv_lhs => rw [← F.conj_eq_self_of_χ_eq_one hχ]
+    rw [Newform.toCuspForm_conj, CuspForm.conj_apply]
+  rw [h1]
+  congr 2
+  ext
+  rw [UpperHalfPlane.coe_J_smul, ofComplex_apply_of_im_pos (by simpa using ht'),
+    ofComplex_apply_of_im_pos (by simpa using ht')]
+  simp [map_add, map_mul, conj_ofReal, conj_I]
+  ring
+
+lemma Lam_add_one (x : ℚ) : Lam F (x + 1) = Lam F x := by
+  unfold Lam
+  refine MeasureTheory.setIntegral_congr_fun measurableSet_Ioi fun t _ => ?_
+  have hper := SlashInvariantFormClass.periodic_comp_ofComplex (h := 1) F.toCuspForm
+    (TauCeti.one_mem_strictPeriods_Gamma1_map M)
+  have := hper ((x : ℂ) + (t : ℂ) * I)
+  simp only [Function.comp_apply] at this
+  rw [← this]; congr 2; push_cast; ring
+
+lemma sum_re (hχ : F.χ = 1) {q : ℕ} [NeZero q] (hq : 1 < q) (χ : DirichletCharacter ℂ q)
+    (he : χ (-1) = 1) :
+    ∑ a : ZMod q, χ a * Lam F ((a.val : ℚ) / q) =
+      ∑ a : ZMod q, χ a * ((Lam F ((a.val : ℚ) / q)).re : ℂ) := by
+  set S := ∑ a : ZMod q, χ a * Lam F ((a.val : ℚ) / q)
+  have hneg : ∀ a : ZMod q, χ a * Lam F (((-a).val : ℚ) / q) =
+      χ a * starRingEnd ℂ (Lam F ((a.val : ℚ) / q)) := by
+    intro a
+    rcases eq_or_ne a 0 with rfl | ha
+    · have : ¬ IsUnit (0 : ZMod q) := by
+        have : Nontrivial (ZMod q) := ZMod.nontrivial_iff.mpr hq.ne'
+        exact not_isUnit_zero
+      simp [χ.map_nonunit this]
+    · have : NeZero a := ⟨ha⟩
+      rw [ZMod.val_neg_of_ne_zero]
+      have hle : a.val ≤ q := (ZMod.val_lt a).le
+      have hq0 : (q : ℚ) ≠ 0 := by exact_mod_cast (NeZero.ne q)
+      have : ((q - a.val : ℕ) : ℚ) / q = -((a.val : ℚ) / q) + 1 := by
+        rw [Nat.cast_sub hle]; field_simp; ring
+      rw [this, Lam_add_one, Lam_neg F hχ]
+  have hS : S = ∑ a : ZMod q, χ a * starRingEnd ℂ (Lam F ((a.val : ℚ) / q)) := by
+    rw [← Finset.sum_congr rfl fun a _ => hneg a]
+    refine (Fintype.sum_equiv (Equiv.neg _) _ _ fun a => ?_)
+    simp only [Equiv.neg_apply, neg_neg]
+    rw [show χ (-a) = χ a by rw [show -a = -1 * a by ring, map_mul, he, one_mul]]
+  have : ∀ z : ℂ, ((z.re : ℝ) : ℂ) = (z + starRingEnd ℂ z) / 2 := fun z => by
+    rw [Complex.add_conj]; push_cast; ring
+  simp_rw [this]
+  simp_rw [mul_div_assoc', mul_add, ← Finset.sum_div, Finset.sum_add_distrib]
+  rw [← hS]; ring
+
+end BirchAux
+
+open BirchAux in
+open scoped ZMod in
 /-- §1, (birch): `∑_{aΔ ∈ G/Δ} S(a) χ(a) = τ(χ) L(E, χ̄, 1)/Ω` (sum over cosets written as
 `(p-1)⁻¹ ∑_{a ∈ G}`, since `S` is constant on cosets and `χ` is trivial on `Δ`, `|Δ| = p-1`). -/
 theorem birch (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M] (F : Newform M 2)
@@ -892,7 +991,81 @@ theorem birch (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M] (F 
     (χ : DirichletCharacter ℂ (p ^ j)) (hχ : χ ∈ Xchars p j) :
     (∑ a : (ZMod (p ^ j))ˣ, (S E F p j a : ℂ) * χ a) / (p - 1 : ℂ) =
       tau χ * twistedL F χ⁻¹ / (period E : ℂ) := by
-  sorry
+  have hpp := (Fact.out : p.Prime)
+  have hFχ : F.χ = 1 := hF.χ_eq_one
+  obtain ⟨-, hfacts⟩ := Xchars_facts p hp j hj
+  obtain ⟨heven, -, htau⟩ := hfacts χ hχ
+  have hmem : χ.IsPrimitive ∧ ∀ η ∈ Delta p j, χ (η : ZMod (p ^ j)) = 1 := by
+    simpa [Xchars] using hχ
+  obtain ⟨hprim, htriv⟩ := hmem
+  have hq1 : 1 < p ^ j := Nat.one_lt_pow (by omega) hpp.one_lt
+  -- the modular symbol through `Lam`
+  have hms : ∀ x : ℚ, (modSym E F x : ℂ) = 2 * Real.pi * ((Lam F x).re : ℂ) / (period E : ℂ) := by
+    intro x
+    unfold modSym Lam
+    push_cast
+    rw [show ((2 : ℂ) * Real.pi * ∫ t in Set.Ioi (0 : ℝ), (F.toCuspForm : ℍ → ℂ)
+        (ofComplex ((x : ℂ) + (t : ℂ) * I))).re = 2 * Real.pi * (∫ t in Set.Ioi (0 : ℝ),
+        (F.toCuspForm : ℍ → ℂ) (ofComplex ((x : ℂ) + (t : ℂ) * I))).re by
+      rw [show (2 : ℂ) * Real.pi = ((2 * Real.pi : ℝ) : ℂ) by push_cast; ring, re_ofReal_mul]]
+    push_cast; ring
+  set xq : ZMod (p ^ j) → ℚ := fun a => (a.val : ℚ) / ((p ^ j : ℕ) : ℚ)
+  -- the sum over `G` of `S(a) χ(a)`
+  have hcardΔ : ((Delta p j : Set (ZMod (p ^ j))ˣ).toFinset.card : ℂ) = (p : ℂ) - 1 := by
+    have h := card_Delta p j (by omega) (delta_reduction_bijective p 1 j le_rfl (by omega))
+    rw [Set.toFinset_card, ← Nat.card_eq_fintype_card]
+    rw [show Nat.card (Delta p j : Set (ZMod (p ^ j))ˣ) = Nat.card (Delta p j) from rfl, h,
+      Nat.cast_sub hpp.one_le, Nat.cast_one]
+  have hsumS : ∑ a : (ZMod (p ^ j))ˣ, (S E F p j a : ℂ) * χ a =
+      ((p : ℂ) - 1) * ∑ b : (ZMod (p ^ j))ˣ, (modSym E F (xq b) : ℂ) * χ b := by
+    unfold S
+    push_cast
+    simp_rw [Finset.sum_mul]
+    rw [Finset.sum_comm, ← hcardΔ, ← nsmul_eq_mul, ← Finset.sum_const]
+    refine Finset.sum_congr rfl fun η hη => ?_
+    have hη' : η ∈ Delta p j := by simpa using hη
+    refine Fintype.sum_equiv (Equiv.mulLeft η) _ _ fun a => ?_
+    have hc : χ (((η * a : (ZMod (p ^ j))ˣ)) : ZMod (p ^ j)) = χ a := by
+      rw [Units.val_mul, map_mul, htriv η hη', one_mul]
+    simp only [Equiv.coe_mulLeft, xq]
+    rw [hc]; push_cast; rfl
+  -- units versus all residues
+  have hunits : ∀ g : ZMod (p ^ j) → ℂ, ∑ b : (ZMod (p ^ j))ˣ, g b * χ b = ∑ a : ZMod (p ^ j), g a * χ a := by
+    intro g
+    symm
+    rw [← Finset.sum_filter_of_ne (p := IsUnit) (fun a _ h => by
+      by_contra hu; exact h (by rw [χ.map_nonunit hu, mul_zero]))]
+    refine Finset.sum_bij' (fun a ha => IsUnit.unit (Finset.mem_filter.mp ha).2)
+      (fun u _ => (u : ZMod (p ^ j))) (fun a _ => Finset.mem_univ _) (fun u _ => by simp)
+      (fun a ha => by simp) (fun u _ => by simp) (fun a ha => by simp)
+  -- the right-hand side
+  have hR : tau χ * twistedL F χ⁻¹ =
+      2 * Real.pi * ∑ a : ZMod (p ^ j), χ a * Lam F (xq a) := by
+    rw [twistedL_eq F E]
+    have hF' : ∀ a : ZMod (p ^ j), 𝓕 (fun x : ZMod (p ^ j) => χ⁻¹ x) a = χ a * tau χ⁻¹ := by
+      intro a
+      rw [show (fun x : ZMod (p ^ j) => χ⁻¹ x) = ⇑χ⁻¹ from rfl,
+        hprim.inv.fourierTransform_eq_inv_mul_gaussSum, inv_inv,
+        show -a = -1 * a by ring, map_mul, heven, one_mul]
+      rfl
+    simp_rw [hF']
+    have hq0 : ((p ^ j : ℕ) : ℂ) ≠ 0 := by exact_mod_cast (NeZero.ne (p ^ j))
+    calc tau χ * (2 * Real.pi * ((p ^ j : ℕ) : ℂ)⁻¹ * ∑ a : ZMod (p ^ j), χ a * tau χ⁻¹ * Lam F (xq a))
+        = 2 * Real.pi * ((p ^ j : ℕ) : ℂ)⁻¹ * (tau χ * tau χ⁻¹) * ∑ a : ZMod (p ^ j), χ a * Lam F (xq a) := by
+          simp only [Finset.mul_sum]
+          exact Finset.sum_congr rfl fun a _ => by ring
+      _ = _ := by
+          rw [htau]; push_cast
+          have hpj : (p : ℂ) ^ j ≠ 0 := pow_ne_zero _ (by exact_mod_cast hpp.ne_zero)
+          field_simp
+  have hp1 : (p : ℂ) - 1 ≠ 0 := by
+    rw [sub_ne_zero]; exact_mod_cast hpp.one_lt.ne'
+  rw [hsumS, hR, sum_re F hFχ hq1 χ heven, mul_div_cancel_left₀ _ hp1,
+    hunits (fun a => (modSym E F (xq a) : ℂ))]
+  simp_rw [hms]
+  rw [Finset.mul_sum, Finset.sum_div]
+  refine Finset.sum_congr rfl fun b _ => ?_
+  ring
 
 namespace GapAux
 variable {p : ℕ} [hpf : Fact p.Prime]
