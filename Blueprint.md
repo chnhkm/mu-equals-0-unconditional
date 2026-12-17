@@ -113,3 +113,52 @@ Points requiring expert verification before Phase 2 (I have **not** established 
 3. Lemma 1 "Starting the argument", first case: the passage to `q* = p^{j*}` must preserve (scale) and the parity. It does, with `j* ≈ j/2`, but the constants must be tracked.
 4. The (individual) bound: uniform boundedness of smooth dyadic blocks `Σ (a_n/n)W(n/U)e(nt)` via `sup y|f(t+iy)| < ∞`, after removing multiples of `p`. This is plausible and classical in form.
 5. Lemma 4, plane case: "No column vanishes; three proportional columns would give a solution supported on one coordinate of size `≤ 2Z² < q`". This requires the solutions in (sol) to have all `n_i ≥ 1`. It does.
+
+## 6. Phase 2 plan for Lemma 4 (`lemma4_up4`)
+
+The formal proof follows the manuscript. It rests on the targets `individual`, `lemma3_span` and
+`line_bound`, besides proved ones (`lattice_count`, `tame_rank_le_two`, `height_packing`,
+`delta_reduction_bijective`). Two deviations from the written proof, neither changing a statement:
+
+* **Pointwise coefficient bound.** The manuscript uses Ramanujan, `|λ_f(n)| ≤ d(n)`, which neither
+  library provides. `line_bound` with `a = b = n`, `H = H' = 1` gives `|λ_f(n)|² ≪ d(n)⁴`, i.e.
+  `|λ_f(n)| ≪ d(n)²`. Every use survives with `d(n)²` in place of `d(n)`, at the cost of a larger
+  power of `log Z` in the plane case (`Σ_{n≤x} d(n)⁸ ≤ x(1+log x)^{255}`, TC
+  `card_divisors_pow_le_zeta_pow`, `sum_Ioc_zeta_pow_le_mul_one_add_log_pow`). This is absorbed by
+  taking `B = 2000` instead of `B = 200` (the manuscript's `B` is an internal choice).
+* **Line case without the case split on `P`.** On a line, solutions are `l·u` with `u` primitive;
+  `n ↦ gcd(n)` is injective there, `n_i ≥ gcd(n)` and `n_1 > Y/2`, so
+  `∏|c_{n_i}| ≪ ∏ n_i^{-3/8} ≤ gcd(n)^{-9/8} (Y/2)^{-3/8}` and the sum is `≪ Y^{-3/8}`.
+* **No separate dimension-four step.** Three independent solutions already give the minor vector `b`
+  of the dimension-three argument, so tuples with span of dimension `≥ 3` are all counted there.
+
+Steps (namespaces `Up4A`, `Up4B`, `Up4C`, then the assembly):
+
+* **A. Expansion.** `c_n = λ_f(n) n^{-1/2} (w(n/Z) − w(n/Y))` is real (`F.conj = F`), vanishes for
+  `n ≤ Y/2`, and `|c_n| ≤ |λ_f(n)| n^{-1/2}`. `T_Z − T_Y = Σ_{η∈Δ} F_η` is real, so
+  `J = Σ_{η ∈ Δ⁴} t(η)` with `t(η) = q⁻¹ Σ_a ∏_k F_{η_k}(a) = Σ_{n ∈ Sol(η)} ∏_k c_{n_k}`,
+  `Sol(η) = {n ∈ idx⁴ : Σ η_k n_k ≡ 0 (q)}`. AM–GM and (individual) give `|t(η)| ≤ K := C(log Z)²`.
+* **B. Close pairs.** `η, η'` are close if `η'/η` has a representative of height `≤ p^B` modulo
+  `Q`. Each `η` has `≤ N₀ = C(1 + B log p)²` close partners (`tame_rank_le_two`, `height_packing`).
+  For two distinct position pairs, `≤ (p−1)² N₀²` tuples satisfy both. With
+  `Γ = q⁻¹Σ_a G(a) S(a)²`, `G = Σ_{close (η,η')} F_η F_η'` (the same for each of the six pairs, by
+  symmetry), `|Σ_{¬NC} t − 6Γ| ≤ 15 (p−1)² N₀² K` (pointwise `m − 1_{m≥1} ≤ m(m−1)/2`), and
+  `6|Γ| ≤ 36 q⁻¹Σ|G|² + J/4`, `q⁻¹Σ|G|² ≤ ((p−1)N₀)² K`. Hence
+  `J ≤ (4/3)(|Σ_{NC} t| + 51 (p−1)² N₀² K)`.
+* **C. Tuples with no close pair**, by the rational span `W` of `Sol(η)`:
+  * `dim W ≥ 3`: three independent solutions give the minor vector `b ≠ 0`, `|b_i| ≤ 6Z³`,
+    `b_i η_l ≡ b_l η_i (q)`; the shared lemma `ratio_rep` (cancel the common `p`-power) gives
+    representatives of `η_l/η_1` of height `≤ 6Z³` modulo `Q`, so at most `(p−1) R₀³` tuples.
+  * `dim W ≤ 2`, split `t(η)` into dyadic boxes `2^{k_i} ≤ n_i < 2^{k_i+1}`. A box whose solutions
+    below `2^{k_i+1}` are pairwise proportional costs `≪ Y^{-3/8}` (line case).
+  * Otherwise `dim W = 2`. `L' = ⟨Sol(η)⟩` projects injectively to a coordinate pair with nonzero
+    minor; `LatAux` gives a basis `u, w` of the image with `det(u, w) = index`, lifted to `r₁, r₂`.
+    Columns `v_k = (r₁_k, r₂_k)`, `D_il = det(v_i, v_l)`, `Σ η_k D_kl ≡ 0 (q)`. No column vanishes,
+    no three are proportional.
+    * Good plane (some partition `{il, mr}` with `D_il D_mr ≠ 0` and `max > p^B`): per box,
+      `lattice_count` (second assertion) and two Cauchy–Schwarz steps give
+      `≪ p^{-B/4}(1 + log 2Z)^{255}`.
+    * Bad plane: with no close pair all six `D_il` are nonzero and `≤ p^B` (else `ratio_rep` makes
+      a pair close), and `η_3/η_1, η_4/η_1` satisfy the relation of Lemma 3 with `x = η_2/η_1`;
+      at most `(p−1)² (C p^{ε/2})²` tuples.
+* **D. Assembly.** `J ≤ C((p−1)R₀³ + p^{2+ε} + p²N₀²) K + p⁴ (2 log Z)⁴ (C Y^{-3/8} + C p^{-500}(1+log 2Z)^{255})`.
