@@ -536,13 +536,110 @@ theorem gap_of_signed (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZer
     GapProperty E F D p j := by
   sorry
 
+section SpacingAux
+open Finset
+variable {α β : Type*} [Fintype α] [DecidableEq β] (r : α → β) (x : α → ℝ)
+
+/-- fiber of `a` -/
+abbrev fib (a : α) : Finset α := univ.filter (fun b => r b = r a)
+
+lemma fib_eq {a b : α} (h : r b = r a) : fib r b = fib r a := by
+  ext c; simp [h]
+
+lemma card_fib_pos (a : α) : (0 : ℝ) < (fib r a).card := by
+  exact_mod_cast card_pos.mpr ⟨a, by simp⟩
+
+/-- mean over the fiber -/
+noncomputable abbrev fmean (a : α) : ℝ := (∑ b ∈ fib r a, x b) / (fib r a).card
+
+lemma sum_sub_fmean (a : α) : ∑ b ∈ fib r a, (x b - fmean r x a) = 0 := by
+  rw [sum_sub_distrib, sum_const, nsmul_eq_mul, fmean]
+  field_simp [(card_fib_pos r a).ne']
+  ring
+
+lemma sub_fmean_eq (a : α) :
+    x a - fmean r x a = (∑ b ∈ fib r a, (x a - x b)) / (fib r a).card := by
+  have h := card_fib_pos r a
+  rw [sum_sub_distrib, sum_const, nsmul_eq_mul, fmean]
+  field_simp
+
+lemma sum_mean_sq (a : α) :
+    (∑ b ∈ fib r a, (x a - x b) ^ 2) / (fib r a).card =
+      (x a - fmean r x a) ^ 2 + (∑ b ∈ fib r a, (x b - fmean r x a) ^ 2) / (fib r a).card := by
+  have h := card_fib_pos r a
+  have e : ∀ b, (x a - x b) ^ 2 = (x a - fmean r x a) ^ 2 + (x b - fmean r x a) ^ 2 -
+      2 * (x a - fmean r x a) * (x b - fmean r x a) := fun b => by ring
+  simp_rw [e, sum_sub_distrib, sum_add_distrib, sum_const, nsmul_eq_mul, ← mul_sum,
+    sum_sub_fmean, mul_zero, sub_zero]
+  field_simp
+
+lemma sum_fib_swap (g : α → ℝ) :
+    ∑ a, (∑ b ∈ fib r a, g b) / (fib r a).card = ∑ b, g b := by
+  have : ∀ a, (∑ b ∈ fib r a, g b) / (fib r a).card = ∑ b ∈ fib r a, g b / (fib r b).card := by
+    intro a
+    rw [sum_div]
+    refine sum_congr rfl fun b hb => ?_
+    rw [fib_eq r (a := a) (b := b) (by simpa using hb)]
+  simp_rw [this, sum_filter]
+  rw [sum_comm]
+  refine sum_congr rfl fun b _ => ?_
+  rw [← sum_filter]
+  have e : univ.filter (fun a => r b = r a) = fib r b := by ext c; simp [eq_comm]
+  rw [e, sum_const, nsmul_eq_mul]
+  have h := card_fib_pos r b
+  field_simp
+
+lemma fmean_eq {a b : α} (h : r b = r a) : fmean r x b = fmean r x a := by
+  simp only [fmean, fib_eq r h]
+
+lemma fiber_spacing (c : ℝ) (hc : 0 ≤ c)
+    (hx : ∀ a b, r b = r a → |x a - x b| ≤ c * (x a - x b) ^ 2) :
+    ∑ a, |x a - fmean r x a| ≤ 2 * c * ∑ a, (x a - fmean r x a) ^ 2 := by
+  have step : ∀ a, |x a - fmean r x a| ≤
+      c * ((x a - fmean r x a) ^ 2 + (∑ b ∈ fib r a, (x b - fmean r x b) ^ 2) / (fib r a).card) := by
+    intro a
+    have h := card_fib_pos r a
+    have e2 : ∑ b ∈ fib r a, (x b - fmean r x b) ^ 2 = ∑ b ∈ fib r a, (x b - fmean r x a) ^ 2 :=
+      sum_congr rfl fun b hb => by rw [fmean_eq r x (by simpa using hb)]
+    rw [e2, ← sum_mean_sq, sub_fmean_eq, abs_div, abs_of_pos h, mul_div_assoc', mul_sum]
+    gcongr
+    refine (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun b hb => hx a b (by simpa using hb))
+  calc ∑ a, |x a - fmean r x a|
+      ≤ ∑ a, c * ((x a - fmean r x a) ^ 2 +
+          (∑ b ∈ fib r a, (x b - fmean r x b) ^ 2) / (fib r a).card) := sum_le_sum fun a _ => step a
+    _ = 2 * c * ∑ a, (x a - fmean r x a) ^ 2 := by
+      rw [← mul_sum, sum_add_distrib, sum_fib_swap]; ring
+
+end SpacingAux
+
+
 /-- §1, (spacing): under (gap), `‖S°‖₁ ≤ (2D/p) ‖S°‖₂²` (normalized norms over `G`). -/
 theorem spacing (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M] (F : Newform M 2)
     (D : ℕ) (hD : 0 < D) (p : ℕ) [Fact p.Prime] (j : ℕ) (hj : 2 ≤ j)
     (hgap : GapProperty E F D p j) :
     avgG p j (fun a => |Scirc E F p j a|) ≤
       2 * D / p * avgG p j (fun a => Scirc E F p j a ^ 2) := by
-  sorry
+  have hp : (0 : ℝ) < p := by exact_mod_cast (Fact.out : p.Prime).pos
+  have hD' : (0 : ℝ) < D := by exact_mod_cast hD
+  have key := fiber_spacing (redUnits p j) (S E F p j) (D / p) (by positivity) (by
+    intro a b hab
+    obtain ⟨n, hn⟩ := hgap a b hab.symm
+    set d := S E F p j a - S E F p j b
+    rcases eq_or_ne n 0 with rfl | hn0
+    · have : d = 0 := by simpa [hD'.ne'] using hn
+      simp [this]
+    · have hn1 : (1 : ℝ) ≤ |(n : ℝ)| := by rw [← Int.cast_abs]; exact_mod_cast Int.one_le_abs hn0
+      have h' := congrArg abs hn
+      rw [abs_mul, abs_mul, abs_of_pos hD', abs_of_pos hp] at h'
+      have hdge : (p : ℝ) ≤ D * |d| := by rw [h']; nlinarith
+      rw [← sq_abs d, div_mul_eq_mul_div, le_div_iff₀ hp]
+      have := abs_nonneg d
+      nlinarith)
+  unfold avgG Scirc
+  have hc : (0 : ℝ) < Fintype.card (ZMod (p ^ j))ˣ := by exact_mod_cast Fintype.card_pos
+  rw [mul_div_assoc', div_le_div_iff_of_pos_right hc]
+  convert key using 2
+  ring
 
 /-- §1, (fourier): the three Fourier identities for `S°`. -/
 theorem fourier (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M] (F : Newform M 2)
