@@ -45,7 +45,7 @@ The challenge was frozen at the start of Phase 2. It must not be modified:
 Proved, each axiom-clean (`#print axioms`: `propext`, `Classical.choice`, `Quot.sound`):
 `ap_eq_zero_of_dvd`, `unitRoot_spec`, `delta_reduction_bijective`,
 `generator_generates_quotient`, `spacing`, `ordinaryInterpolant_unique`,
-`signedInterpolant_unique`, `Xchars_facts`, `gap_of_ordinary`, `gap_of_signed`, `integrableOn_modSym`, `birch`, `fourier`, `height_packing` (14 / 32).
+`signedInterpolant_unique`, `Xchars_facts`, `gap_of_ordinary`, `gap_of_signed`, `integrableOn_modSym`, `birch`, `fourier`, `height_packing`, `tame_rank_le_two` (15 / 32).
 
 Latest `lake comparator`: `compare_statements` succeeds; `check_axioms` fails on `sorryAx`
-from the 18 remaining targets.
+from the 17 remaining targets.
