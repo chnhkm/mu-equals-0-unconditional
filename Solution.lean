@@ -26,6 +26,8 @@ import TauCeti.Analysis.Normed.Field.RootsOfUnity
 import TauCeti.RingTheory.PowerSeries.Weierstrass.DiscreteValuationRing
 import Mathlib.NumberTheory.LSeries.Nonvanishing
 import Mathlib.GroupTheory.FiniteAbelian.Duality
+import TauCeti.NumberTheory.ModularForms.ModularSymbols.Period.Integral
+import TauCeti.NumberTheory.ModularForms.Cusps.Basic
 
 set_option autoImplicit false
 
@@ -217,7 +219,26 @@ theorem integrableOn_modSym (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} 
     MeasureTheory.IntegrableOn
       (fun t : ℝ => (F.toCuspForm : ℍ → ℂ) (ofComplex ((x : ℂ) + (t : ℂ) * I)))
       (Set.Ioi 0) := by
-  sorry
+  let g : GL (Fin 2) ℚ := Matrix.GeneralLinearGroup.upperRightHom x
+  have hg : (g : Matrix (Fin 2) (Fin 2) ℚ) = !![1, x; 0, 1] := by
+    simp [g, Matrix.GeneralLinearGroup.upperRightHom_apply]
+  have hdet : 0 < (g : Matrix (Fin 2) (Fin 2) ℚ).det := by rw [hg]; simp
+  have hmap : Matrix.GeneralLinearGroup.map (algebraMap ℚ ℝ) g =
+      Matrix.GeneralLinearGroup.upperRightHom (x : ℝ) := by
+    ext i j
+    simp only [Matrix.GeneralLinearGroup.map_apply, hg, Matrix.GeneralLinearGroup.upperRightHom_apply]
+    fin_cases i <;> fin_cases j <;> simp
+  let P : MvPolynomial.homogeneousSubmodule (Fin 2) ℂ 0 :=
+    ⟨1, MvPolynomial.isHomogeneous_one _ _⟩
+  have h := TauCeti.ModularSymbols.integrableOn_resToImagAxis_periodIntegrand_slash
+    (R := ℂ) (w := 0) F.toCuspForm (by norm_num) P hdet
+  refine h.congr_fun (fun t ht => ?_) measurableSet_Ioi
+  rw [resToImagAxis_of_pos _ ht, ModularForm.rat_slash, hmap, TauCeti.ModularForm.slash_upperRightHom_apply]
+  simp only [TauCeti.ModularSymbols.periodIntegrand, P, map_one, mul_one]
+  congr 1
+  ext
+  rw [ofComplex_apply_of_im_pos (by simpa using ht)]
+  simp [coe_vadd, add_comm, mul_comm]
 
 /-- §1: "Fix a positive integer `D` with `D[x] ∈ ℤ` for every `x`." -/
 theorem exists_denominator (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M]
