@@ -1,0 +1,115 @@
+# Blueprint
+
+## 1. Classification of the manuscript's content
+
+**(a) Mathlib.** `WeierstrassCurve` (with `IsElliptic`, `minimal`, `reduction`, `HasGoodReduction`, `LFunction`), `UpperHalfPlane`, `CuspForm`, `qExpansion`, `ModularForm.L` (entire `L`-function of a cusp form via Mellin), `DirichletCharacter` (`IsPrimitive`, `Even`), `gaussSum`, `ZMod.stdAddChar`, `ℤ_[p]`, `ℚ_[p]`, `ℂ_[p]`, `PadicInt.toZModPow`, `PowerSeries`, Weierstrass preparation and division, `Polynomial.cyclotomic`, `hensels_lemma`, `NumberField.absLogHeight₁`, the Northcott property, the product formula, `Height.logHeight₁` with its sum and product inequalities, Minkowski.
+
+**(b) Tau Ceti** (pinned at tag `main-2026-12-16`, commit `5eceea9`). `HeckeRing.GL2.Newform`, `WeierstrassCurve.IsNewformOf`, strong multiplicity one across levels, `neronLattice`, `Submodule.leastPositiveRealPeriod`, `HasGoodReductionAt`, `frobeniusTrace`, the Hasse bound, `CuspForm.twist` with its coefficients, the functional equation for Fricke-completed `L`, `cuspIntegral`, the `unitsPrincipal` subgroups, `PowerSeries.muInvariant`, `levelCoordinate` (`ℤ_p⟦T⟧/ω_n ≅ ℤ_p[ℤ/p^n]`), signed control polynomials `ω_n^±`, the divisor bound and divisor moments, lattice point counting, Selberg-sieve basics, absolute-height inequalities, and `Iwasawa.muInvariant`.
+
+**(c) Existing results that need new formalization.** See MissingMath.md for details. They are:
+- the modularity theorem (needed only for non-vacuity);
+- the modular parametrization, Manin–Drinfeld and the Manin constant (for `D`);
+- the Mazur–Tate–Teitelbaum construction and Pollack's signed series;
+- Birch's formula;
+- the approximate functional equation for twists;
+- Deligne's bound (weight 2: Eichler–Shimura + Weil, i.e. Hasse for `E` plus modularity of coefficients);
+- the Rankin–Selberg asymptotic `Σ_{n≤x}|λ_f(n)|² ≍ x`;
+- Assing's shifted-convolution estimate [As, Prop A.1];
+- the Blomer–Michel sieve [BM, Cor 3.1];
+- the height packing lemma (standard).
+
+**(d) New definitions of the manuscript.** `S(a)`, `S°`, `𝒳`, `M(q)`, admissibility, tame fractions, `P_U`, `T_U`, `J`, `R₀`, plus the interpolation characterizations of the `p`-adic series used here.
+
+**(e) New results of the manuscript.** (gap) and its derivation, (spacing), (fourier), (tail), the rank and packing claims of §2, Lemmas 1–4, (mix), (individual), and the descent proof of the Theorem.
+
+**(f) Gaps and ambiguities.** See Correspondence.md §8 (R1–R5) and §4 below.
+
+## 2. Dependency graph
+
+```
+                              modularity (ext, non-vacuity only)
+                                        │
+ exists_denominator ◄── modular param., Manin–Drinfeld (ext)
+        │
+        ├──► modSymRat_cast
+        │
+ unitRoot_spec (Hensel) ─┐
+ ordinaryInterpolant_unique / signedInterpolant_unique (Weierstrass prep.)
+ exists_ordinaryInterpolant (MTT, ext) / exists_signedInterpolant (Pollack, ext)
+        │
+ delta_reduction_bijective, generator_generates_quotient, Xchars_facts
+        │
+ birch (Gauss identity + Mellin at s=1)
+        │
+ gap_of_ordinary / gap_of_signed  ◄── interpolation + exists_denominator + Φ_{p^{j-1}} mod p
+        │
+ spacing (combinatorial; uses GapProperty)
+ fourier ◄── birch, Xchars_facts
+        │
+ §2: height_packing ─► tame_rank_le_two ─► tail
+     line_bound ◄── Deligne + Rankin–Selberg (ext)
+     lattice_count (geometry of numbers)
+        │
+ §3: afe (functional equation of twists, ext)
+     lemma1_amplify ◄── afe, line_bound, tail, lattice_count, Assing (ext), divisor moments
+     lemma1_admissible ◄── lemma1_amplify, Blomer–Michel sieve (ext), lattice_count
+        │
+ §4: mix ◄── line_bound, tail, afe (dual term), Gauss sums
+     lemma2_lower ◄── mix, fourier, spacing, Hölder
+        │
+ §5: lemma3_span ◄── tame_rank_le_two, height_packing, product formula
+     individual ◄── cusp-form sup bound y|f| < ∞, Parseval, Rankin–Selberg
+     lemma4_up4 ◄── individual, lemma3_span, lattice_count, tame_rank_le_two
+        │
+ §6: main_theorem ◄── exists_* (L ≠ 0 junk excluded), gap_of_*, lemma1_admissible,
+                        lemma1_amplify, lemma2_lower, lemma4_up4, height_packing,
+                        ap_eq_zero_of_dvd, ap_eq_LFunction
+```
+
+**Proof of `main_theorem` (§6), as it will be assembled in Phase 2.**
+1. Argue by contradiction: there is an infinite set `P` of good primes, all of one type (ordinary, plus or minus), on which μ ≠ 0. Fix `D` from `exists_denominator`.
+2. Use `exists_*` to show the series is a genuine interpolant, then `gap_of_*` to obtain (gap) for every `j` of the parity `e` (even for ordinary/plus, odd for minus).
+3. Let `σ := inf {s : IsAdmissible F P e s}`. By `lemma1_admissible`, `1/3 ≤ σ ≤ 9/10`.
+4. For admissible `s` and `(3s−1)/2 < β < s`: `lemma2_lower` + `lemma4_up4` give `R₀ ≫ p^{1/3 + (1+2β−3s)/3}`.
+5. Descent, `σ > 1/3` impossible: products of `k ≍ p^{s'−β}` representatives give `m ≫ p^{1/3+s'−β}` roots of height `≤ q'^{1/100}`. Then `lemma1_amplify` at `q'` makes `s'` admissible, contradicting `s' < σ`.
+6. With `s < 7/18`, `β = 1/12`: the rank of the representatives is `≤ 3` (product counting), so `height_packing` gives `R₀ ≪ p^{1/4}`. This contradicts step 4.
+
+## 3. Order of formalization (Phase 2)
+
+1. **Algebraic §1**:
+   - `unitRoot_spec`, `delta_reduction_bijective`, `generator_generates_quotient`, `Xchars_facts`;
+   - `ap_eq_zero_of_dvd`, `ap_eq_LFunction`;
+   - uniqueness theorems;
+   - `spacing`;
+   - the algebraic core of `gap_of_*` (polynomial mod `p` divisible by `Φ_{p^{j−1}}`).
+2. **Analytic §1**: `integrableOn_modSym`, `birch`, `fourier`.
+3. **§2 elementary**: `height_packing`, `tame_rank_le_two`, `tail`, `lattice_count`.
+4. **§6 assembly**, taking the lemmas as hypotheses. This checks the quantifier bookkeeping early.
+5. **External analytic inputs**: Rankin–Selberg, Deligne (weight 2), `afe`, `line_bound`, `mix`, `individual`, then Lemmas 2–4.
+6. **Hardest external inputs**: Assing, Blomer–Michel (Lemma 1); MTT/Pollack existence; `exists_denominator`.
+
+## 4. Principal difficulties
+
+* **Modularity, and the integrality constant `D`** (`exists_denominator`). `D` requires the modular parametrization `X₀(N) → E`, which is not available. Possible shortcut: Manin–Drinfeld applied to the newform alone gives `[x] ∈ Ω' ℚ` for the period `Ω'` of `f`. The comparison `Ω'/Ω ∈ ℚ^×` still needs `E` and the optimal-curve/isogeny relation.
+* **Existence of the `p`-adic series.** MTT needs the distribution relations of modular symbols, which come from the Hecke eigen-relation `a_p[x] = Σ_b[(x+b)/p] + [px]`. Pollack's signed series needs the `±`-decomposition of an order-1/2 distribution. TC has Amice transforms of admissible distributions, but not the Vishik / Amice–Vélu extension theorem.
+* **Deep analytic estimates cited from the literature**: [As, Prop A.1] with `θ = 7/64` (Kim–Sarnak), and [BM, Cor 3.1]. Formalizing either is a major project in itself.
+* **Rankin–Selberg asymptotic.** TC has the unfolding/residue identity. The Tauberian step to `Σ_{n≤x}|λ_f(n)|² ≍ x` is missing.
+* **Deligne's bound** for the newform's coefficients at all `n`, including bad primes and prime powers. For weight 2 attached to `E`, it follows from Hasse (TC) via `IsNewformOf` and multiplicativity, but only at almost all primes. At the finitely many exceptional primes TC's bad-prime results apply.
+
+## 5. Mathematical assessment of the manuscript (audit notes)
+
+Elementary steps I checked in detail, and found correct:
+- (gap) from interpolation, via `Φ_{p^{j−1}} ≡ (X−1)^{φ(p^{j−1})}` modulo `p` and the periodicity of quotient coefficients;
+- (spacing);
+- the consistency of (birch) and (fourier) (Parseval);
+- the orthogonality formula `𝔼_χχ(u) = (p·1_{Δ mod q} − 1_{Δ mod q/p})/(p−1)`;
+- the Hölder step in Lemma 2;
+- the exponent arithmetic in Lemma 1 (`−1/2 + 2θ + 2/50 < −1/5`) and in §6 (`β < 2s' − 2/3`; `s < 7/18 ⇔ (3s−1)/2 < 1/12`; `4(s − 1/12) > 1 ⇔ s > 1/3`);
+- the packing argument (coset counting modulo `m`-th powers, with Northcott's lower bound `c` for positive heights in bounded degree).
+
+Points requiring expert verification before Phase 2 (I have **not** established them false):
+1. Applicability of [As, Prop A.1] with shift divisor `q`, coefficients `b, |a| ≤ q^{1/50}` and lengths `U ≍ q`, including the handling of nonunit pairs. Also the uniformity in `a, b` of the exponent `(HU)^{1/2+θ+ε}` and of the factor `(1 + R/(q|ab|))^{1/2}`.
+2. Applicability of [BM, Cor 3.1] to `Σ|λ_f(n₁)λ_f(n₂)|` over a lattice coset with determinant `q d₁d₂`, with the saving `(log q)^{−1/9}`. The exponent `1/9` should be compared with the true mean of `|λ_f|`, `(log x)^{−(1−8/3π)}` per variable.
+3. Lemma 1 "Starting the argument", first case: the passage to `q* = p^{j*}` must preserve (scale) and the parity. It does, with `j* ≈ j/2`, but the constants must be tracked.
+4. The (individual) bound: uniform boundedness of smooth dyadic blocks `Σ (a_n/n)W(n/U)e(nt)` via `sup y|f(t+iy)| < ∞`, after removing multiples of `p`. This is plausible and classical in form.
+5. Lemma 4, plane case: "No column vanishes; three proportional columns would give a solution supported on one coordinate of size `≤ 2Z² < q`". This requires the solutions in (sol) to have all `n_i ≥ 1`. It does.

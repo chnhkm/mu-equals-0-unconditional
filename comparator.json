@@ -1,0 +1,7 @@
+{
+  "challenge_module": "Challenge",
+  "solution_module": "Solution",
+  "theorem_names": ["MuZero.main_theorem","MuZero.integrableOn_modSym","MuZero.exists_denominator","MuZero.modSymRat_cast","MuZero.ap_eq_zero_of_dvd","MuZero.ap_eq_LFunction","MuZero.unitRoot_spec","MuZero.ordinaryInterpolant_unique","MuZero.signedInterpolant_unique","MuZero.exists_ordinaryInterpolant","MuZero.exists_signedInterpolant","MuZero.delta_reduction_bijective","MuZero.generator_generates_quotient","MuZero.Xchars_facts","MuZero.birch","MuZero.gap_of_ordinary","MuZero.gap_of_signed","MuZero.spacing","MuZero.fourier","MuZero.height_packing","MuZero.tame_rank_le_two","MuZero.tail","MuZero.line_bound","MuZero.lattice_count","MuZero.lemma1_amplify","MuZero.lemma1_admissible","MuZero.afe","MuZero.mix","MuZero.lemma2_lower","MuZero.lemma3_span","MuZero.individual","MuZero.lemma4_up4"],
+  "definition_names": [],
+  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
+}

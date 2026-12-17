@@ -1,0 +1,593 @@
+/-
+Solution file (Phase 2 work in progress; definitions copied verbatim from Challenge.lean) for the manuscript
+"Vanishing of cyclotomic analytic μ-invariants at large primes".
+
+Every definition below is complete (no `sorry`, no axioms, no opaque constants).
+Only the proofs of the designated challenge theorems are `sorry`.
+Manuscript references: §1–§6 are the sections of the manuscript; equation labels
+(birch), (gap), (spacing), (fourier), (scale), (tail), (line), (amplify), (afe), (mix),
+(individual) are the manuscript's `\label`s; "Lemma 1–4" are `upper`, `lower`, `span`, `up4`.
+-/
+import TauCeti.AlgebraicGeometry.EllipticCurve.Modularity.Newform
+import TauCeti.AlgebraicGeometry.EllipticCurve.MinimalModel.NeronLattice
+import TauCeti.AlgebraicGeometry.EllipticCurve.MinimalModel.GoodPrimes
+import TauCeti.AlgebraicGeometry.EllipticCurve.PointCount
+import TauCeti.NumberTheory.ModularForms.Twist.Basic
+import TauCeti.NumberTheory.Padics.PrincipalUnits
+import TauCeti.NumberTheory.Height.NumberField
+import Mathlib.NumberTheory.Padics.Complex
+import Mathlib.NumberTheory.ModularForms.LFunction
+import Mathlib.NumberTheory.DirichletCharacter.GaussSum
+import Mathlib.NumberTheory.Height.NumberField
+import Mathlib.NumberTheory.MulChar.Duality
+
+set_option autoImplicit false
+
+noncomputable section
+
+open UpperHalfPlane HeckeRing.GL2 Complex Polynomial
+open scoped Classical
+
+namespace MuZero
+
+/-! ## §1. Setup: the curve, its period, its newform, its modular symbols -/
+
+/-- §1. `NeZero (p ^ j)` for a prime `p` (bookkeeping instance so that `ZMod (p ^ j)` is finite). -/
+instance instNeZeroPow (p j : ℕ) [Fact p.Prime] : NeZero (p ^ j) :=
+  ⟨pow_ne_zero _ (Fact.out : p.Prime).ne_zero⟩
+
+/-- §1. `Ω`: the least positive real period of a Néron differential of `E`, i.e. the least
+positive real element of the period lattice of a global minimal equation (Tau Ceti's
+`WeierstrassCurve.neronLattice`). -/
+def period (E : WeierstrassCurve ℚ) [E.IsElliptic] : ℝ :=
+  E.neronLattice.leastPositiveRealPeriod
+
+/-- §1. `a_p = p + 1 - #Ẽ(𝔽_p)`, with `Ẽ` the reduction of a minimal model of `E` over `ℤ_p`.
+(Tau Ceti: `frobeniusTrace_def : W.frobeniusTrace = #𝔽 + 1 - W.pointCount`.) -/
+def ap (E : WeierstrassCurve ℚ) (p : ℕ) [Fact p.Prime] : ℤ :=
+  (((E.baseChange ℚ_[p]).minimal ℤ_[p]).reduction ℤ_[p]).frobeniusTrace
+
+/-- §1. "`p` is a good prime of `E`" (Tau Ceti's `WeierstrassCurve.HasGoodReductionAt`). -/
+def IsGoodPrime (E : WeierstrassCurve ℚ) (p : ℕ) [hp : Fact p.Prime] : Prop :=
+  E.HasGoodReductionAt ⟨p, hp.out⟩
+
+/-- §1. The Fourier coefficient `a_n` of the newform `f = ∑ a_n e(nz)`. -/
+def coeffF {M : ℕ} [NeZero M] (F : Newform M 2) (n : ℕ) : ℂ :=
+  (qExpansion 1 F.toCuspForm).coeff n
+
+/-- §1. The modular symbol `[x] = Ω⁻¹ Re ∫_{i∞}^{x} 2πi f(z) dz`, computed along the vertical
+path `z = x + it`, `t ∈ (0,∞)`; there `∫_{i∞}^{x} 2πi f(z) dz = 2π ∫_0^∞ f(x+it) dt`. -/
+def modSym (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M] (F : Newform M 2)
+    (x : ℚ) : ℝ :=
+  (2 * Real.pi * ∫ t in Set.Ioi (0 : ℝ),
+      (F.toCuspForm : ℍ → ℂ) (ofComplex ((x : ℂ) + (t : ℂ) * I))).re / period E
+
+/-- §1. The rational number equal to `[x]` (the value is rational by `exists_denominator`);
+`0` if `[x]` were irrational. There is no choice involved: `ℚ → ℝ` is injective. -/
+def modSymRat (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M] (F : Newform M 2)
+    (x : ℚ) : ℚ :=
+  if h : ∃ r : ℚ, (r : ℝ) = modSym E F x then h.choose else 0
+
+/-! ## §1. The groups `G`, `Δ`, the characters `𝒳`, the sums `S(a)` -/
+
+/-- §1. `Δ = {η ∈ G : η^{p-1} = 1}` inside `G = (ℤ/p^jℤ)ˣ`. -/
+def Delta (p j : ℕ) : Subgroup (ZMod (p ^ j))ˣ :=
+  (powMonoidHom (p - 1) : (ZMod (p ^ j))ˣ →* (ZMod (p ^ j))ˣ).ker
+
+/-- §1. `𝒳`: the primitive Dirichlet characters modulo `q = p^j` trivial on `Δ`. -/
+def Xchars (p j : ℕ) [Fact p.Prime] : Finset (DirichletCharacter ℂ (p ^ j)) :=
+  (Set.toFinite {χ : DirichletCharacter ℂ (p ^ j) |
+    χ.IsPrimitive ∧ ∀ η ∈ Delta p j, χ (η : ZMod (p ^ j)) = 1}).toFinset
+
+/-- §1. `S(a) = ∑_{η ∈ Δ} [ηa/q]`. -/
+def S (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M] (F : Newform M 2)
+    (p j : ℕ) [Fact p.Prime] (a : (ZMod (p ^ j))ˣ) : ℝ :=
+  ∑ η ∈ (Delta p j : Set (ZMod (p ^ j))ˣ).toFinset,
+    modSym E F ((((η * a : (ZMod (p ^ j))ˣ) : ZMod (p ^ j)).val : ℚ) / (p ^ j : ℚ))
+
+/-- §1. `S(a)` computed from a `ℚ`-valued symbol `sym` (used on the `p`-adic side). -/
+def Ssym (sym : ℚ → ℚ) (p j : ℕ) [Fact p.Prime] (a : (ZMod (p ^ j))ˣ) : ℚ :=
+  ∑ η ∈ (Delta p j : Set (ZMod (p ^ j))ˣ).toFinset,
+    sym ((((η * a : (ZMod (p ^ j))ˣ) : ZMod (p ^ j)).val : ℚ) / (p ^ j : ℚ))
+
+/-- §1. `τ(χ) = ∑_{a ∈ G} χ(a) e_q(a)`, `e_q(x) = e(x/q)` (Mathlib's `gaussSum` with
+`ZMod.stdAddChar`). -/
+def tau {q : ℕ} [NeZero q] (χ : DirichletCharacter ℂ q) : ℂ :=
+  gaussSum χ ZMod.stdAddChar
+
+/-- §1. `L(E, χ, 1)`: the central value of the twist of `f` with coefficients `a_n χ(n)`.
+It is the value at `s = 1` of the entire `L`-function (Mathlib's `ModularForm.L`, defined by
+the Mellin transform) of the twisted cusp form (Tau Ceti's `CuspForm.twist`, of level `M q²`,
+whose `n`-th coefficient is `χ(n) a_n` by `CuspForm.qExpansion_twist_coeff`). -/
+def twistedL {M : ℕ} [NeZero M] (F : Newform M 2) {q : ℕ} [NeZero q]
+    (χ : DirichletCharacter ℂ q) : ℂ :=
+  ModularForm.L (k := 2) (by norm_num)
+    (CuspForm.twist (L := M * q * q) (fun x : ZMod q => χ x) (Dvd.intro q rfl)
+      (Dvd.intro_left M (by ring)) F.toCuspForm) 1
+
+/-- §1. `M(q) = 𝔼_{χ ∈ 𝒳} |L(E,χ,1)|²` for `q = p^j`. -/
+def secondMoment {M : ℕ} [NeZero M] (F : Newform M 2) (p j : ℕ) [Fact p.Prime] : ℝ :=
+  (∑ χ ∈ Xchars p j, ‖twistedL F χ‖ ^ 2) / (Xchars p j).card
+
+/-- §1. Uniform average `𝔼_a` over `G = (ℤ/p^jℤ)ˣ`. -/
+def avgG (p j : ℕ) [Fact p.Prime] (g : (ZMod (p ^ j))ˣ → ℝ) : ℝ :=
+  (∑ a, g a) / Fintype.card (ZMod (p ^ j))ˣ
+
+/-- §1. The reduction map `(ℤ/p^jℤ)ˣ → (ℤ/p^{j-1}ℤ)ˣ` (fibers "modulo `q/p`"). -/
+def redUnits (p j : ℕ) : (ZMod (p ^ j))ˣ →* (ZMod (p ^ (j - 1)))ˣ :=
+  ZMod.unitsMap (pow_dvd_pow p (Nat.sub_le j 1))
+
+/-- §1. `S°`: `S` minus its average over each fiber of reduction modulo `q/p`. -/
+def Scirc (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M] (F : Newform M 2)
+    (p j : ℕ) [Fact p.Prime] (a : (ZMod (p ^ j))ˣ) : ℝ :=
+  S E F p j a -
+    (∑ b ∈ Finset.univ.filter (fun b => redUnits p j b = redUnits p j a), S E F p j b) /
+      (Finset.univ.filter (fun b => redUnits p j b = redUnits p j a)).card
+
+/-- §1, (gap): `p ∣ D (S(a) - S(a'))` whenever `a ≡ a' (mod q/p)`. -/
+def GapProperty (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M] (F : Newform M 2)
+    (D : ℕ) (p j : ℕ) [Fact p.Prime] : Prop :=
+  ∀ a a' : (ZMod (p ^ j))ˣ, redUnits p j a = redUnits p j a' →
+    ∃ n : ℤ, (D : ℝ) * (S E F p j a - S E F p j a') = p * n
+
+/-! ## §1. The cyclotomic `p`-adic `L`-functions -/
+
+/-- §1. `γ` is a topological generator of `1 + pℤ_p` (Tau Ceti's `unitsPrincipal p 1`). -/
+def IsTopGenerator (p : ℕ) [Fact p.Prime] (γ : ℤ_[p]ˣ) : Prop :=
+  ∃ h : γ ∈ TauCeti.unitsPrincipal p 1,
+    (Subgroup.closure ({⟨γ, h⟩} : Set (TauCeti.unitsPrincipal p 1))).topologicalClosure = ⊤
+
+/-- §1. The polynomial `∑_{k < p^{j-1}} S(γ^k) X^k` ("coefficients `S(a)` in generator order"). -/
+def genPoly (sym : ℚ → ℚ) (p : ℕ) [Fact p.Prime] (γ : ℤ_[p]ˣ) (j : ℕ) : ℚ[X] :=
+  ∑ k ∈ Finset.range (p ^ (j - 1)),
+    monomial k (Ssym sym p j (Units.map (PadicInt.toZModPow j).toMonoidHom γ ^ k))
+
+/-- §1. Evaluation of `L ∈ ℤ_p⟦T⟧` at a point `z ∈ ℂ_p` (used at `z = ζ - 1`, `‖z‖ < 1`). -/
+def evalDisc (p : ℕ) [Fact p.Prime] (L : PowerSeries ℤ_[p]) (z : ℂ_[p]) : ℂ_[p] :=
+  ∑' n, algebraMap ℚ_[p] ℂ_[p] ((PowerSeries.coeff n L : ℤ_[p]) : ℚ_[p]) * z ^ n
+
+/-- §1. The unit root `α ∈ ℤ_p` of `X² - aX + p` (unique; exists when `p ∤ a`, see
+`unitRoot_spec`). -/
+def unitRoot (p : ℕ) [Fact p.Prime] (a : ℤ) : ℤ_[p] :=
+  if h : ∃ α : ℤ_[p], IsUnit α ∧ α ^ 2 - a * α + p = 0 then h.choose else 0
+
+/-- §1. Interpolation property of the ordinary (Mazur–Tate–Teitelbaum) series on the trivial
+tame component, with generator `γ ↦ 1 + T`: for `j ≥ 2` and every primitive `p^{j-1}`-th root of
+unity `ζ`, `∑_{aΔ} S(a) χ(a) = α^j · L(ζ - 1)` where `χ(γ) = ζ`. -/
+def IsOrdinaryInterpolant (sym : ℚ → ℚ) (p : ℕ) [Fact p.Prime] (a : ℤ) (γ : ℤ_[p]ˣ)
+    (L : PowerSeries ℤ_[p]) : Prop :=
+  ∀ j : ℕ, 2 ≤ j → ∀ ζ : ℂ_[p], IsPrimitiveRoot ζ (p ^ (j - 1)) →
+    aeval ζ (genPoly sym p γ j) =
+      (algebraMap ℚ_[p] ℂ_[p] ((unitRoot p a : ℤ_[p]) : ℚ_[p])) ^ j * evalDisc p L (ζ - 1)
+
+/-- §1. Interpolation property of Pollack's signed series (`e = 0`: plus, even `j`;
+`e = 1`: minus, odd `j`): `∑_{aΔ} S(a) χ(a) = (-1)^{⌈j/2⌉} ∏_{1 ≤ i < j-1, i ≡ j (2)} Φ_{p^i}(ζ) ·
+L^±(ζ - 1)`. The sign is the one forced by Pollack's normalisation
+`L_p(α) = L^+ log^+ + α L^- log^-`, `log^± = p⁻¹ ∏ Φ_{p^{2n}/p^{2n-1}}(1+T)/p` (see
+Correspondence.md; the manuscript says "up to sign"). -/
+def IsSignedInterpolant (sym : ℚ → ℚ) (p : ℕ) [Fact p.Prime] (e : ℕ) (γ : ℤ_[p]ˣ)
+    (L : PowerSeries ℤ_[p]) : Prop :=
+  ∀ j : ℕ, 2 ≤ j → j % 2 = e → ∀ ζ : ℂ_[p], IsPrimitiveRoot ζ (p ^ (j - 1)) →
+    aeval ζ (genPoly sym p γ j) =
+      (-1 : ℂ_[p]) ^ ((j + 1) / 2) *
+        (∏ i ∈ (Finset.Ico 1 (j - 1)).filter (fun i => i % 2 = j % 2),
+          aeval ζ (cyclotomic (p ^ i) ℚ)) * evalDisc p L (ζ - 1)
+
+/-- §1. `L_p(E) ∈ ℤ_p⟦T⟧`: the series with the ordinary interpolation property (unique by
+`ordinaryInterpolant_unique`, exists for large ordinary `p` by `exists_ordinaryInterpolant`);
+`0` if none exists. -/
+def ordinaryPAdicL (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M]
+    (F : Newform M 2) (p : ℕ) [Fact p.Prime] (γ : ℤ_[p]ˣ) : PowerSeries ℤ_[p] :=
+  if h : ∃ L, IsOrdinaryInterpolant (modSymRat E F) p (ap E p) γ L then h.choose else 0
+
+/-- §1. `L_p^+(E)` (`e = 0`) and `L_p^-(E)` (`e = 1`), Pollack's signed series. -/
+def signedPAdicL (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M]
+    (F : Newform M 2) (p : ℕ) [Fact p.Prime] (e : ℕ) (γ : ℤ_[p]ˣ) : PowerSeries ℤ_[p] :=
+  if h : ∃ L, IsSignedInterpolant (modSymRat E F) p e γ L then h.choose else 0
+
+/-- §1. "The `μ`-invariant vanishes": some coefficient is a `p`-adic unit. -/
+def MuVanishes (p : ℕ) [Fact p.Prime] (L : PowerSeries ℤ_[p]) : Prop :=
+  ∃ n, IsUnit (PowerSeries.coeff n L)
+
+/-! ## §1. Main theorem -/
+
+/-- **Theorem** (§1). For a fixed elliptic curve `E/ℚ` with attached newform `f`, for all
+sufficiently large good primes `p` and every topological generator `γ` of `1 + pℤ_p`:
+`μ(L_p(E)) = 0` if `p ∤ a_p`, and `μ(L_p^+(E)) = μ(L_p^-(E)) = 0` if `a_p = 0`. -/
+theorem main_theorem (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M]
+    (F : Newform M 2) (hF : E.IsNewformOf F) :
+    ∃ P₀ : ℕ, ∀ p : ℕ, ∀ [Fact p.Prime], P₀ ≤ p → IsGoodPrime E p →
+      ∀ γ : ℤ_[p]ˣ, IsTopGenerator p γ →
+        (¬ (p : ℤ) ∣ ap E p → MuVanishes p (ordinaryPAdicL E F p γ)) ∧
+        (ap E p = 0 →
+          MuVanishes p (signedPAdicL E F p 0 γ) ∧ MuVanishes p (signedPAdicL E F p 1 γ)) := by
+  sorry
+
+/-! ## §1. Claims supporting the setup -/
+
+/-- §1 (well-definedness of `[x]`): the integrand is integrable on `(0, ∞)`. -/
+theorem integrableOn_modSym (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M]
+    (F : Newform M 2) (x : ℚ) :
+    MeasureTheory.IntegrableOn
+      (fun t : ℝ => (F.toCuspForm : ℍ → ℂ) (ofComplex ((x : ℂ) + (t : ℂ) * I)))
+      (Set.Ioi 0) := by
+  sorry
+
+/-- §1: "Fix a positive integer `D` with `D[x] ∈ ℤ` for every `x`." -/
+theorem exists_denominator (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M]
+    (F : Newform M 2) (hF : E.IsNewformOf F) :
+    ∃ D : ℕ, 0 < D ∧ ∀ x : ℚ, ∃ n : ℤ, (D : ℝ) * modSym E F x = n := by
+  sorry
+
+/-- §1: `[x]` is rational, so `modSymRat` recovers it. -/
+theorem modSymRat_cast (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M]
+    (F : Newform M 2) (hF : E.IsNewformOf F) (x : ℚ) :
+    ((modSymRat E F x : ℚ) : ℝ) = modSym E F x := by
+  sorry
+
+/-- §1 (Hasse): for a good prime `p ≥ 5`, `p ∣ a_p` forces `a_p = 0`. -/
+theorem ap_eq_zero_of_dvd (E : WeierstrassCurve ℚ) [E.IsElliptic] (p : ℕ) [Fact p.Prime]
+    (hp5 : 5 ≤ p) (hgood : IsGoodPrime E p) (hdvd : (p : ℤ) ∣ ap E p) : ap E p = 0 := by
+  sorry
+
+/-- §1: compatibility of `a_p` with Mathlib's `L`-function coefficients at good primes. -/
+theorem ap_eq_LFunction (E : WeierstrassCurve ℚ) [E.IsElliptic] (p : ℕ) [Fact p.Prime]
+    (hgood : IsGoodPrime E p) : ap E p = E.LFunction p := by
+  sorry
+
+/-- §1: existence and uniqueness of the unit root of `X² - aX + p` when `p ∤ a`. -/
+theorem unitRoot_spec (p : ℕ) [Fact p.Prime] (a : ℤ) (ha : ¬ (p : ℤ) ∣ a) :
+    IsUnit (unitRoot p a) ∧ unitRoot p a ^ 2 - a * unitRoot p a + p = 0 ∧
+      ∀ β : ℤ_[p], IsUnit β → β ^ 2 - a * β + p = 0 → β = unitRoot p a := by
+  sorry
+
+/-- §1: uniqueness of the ordinary series (so `ordinaryPAdicL` is canonical). -/
+theorem ordinaryInterpolant_unique (sym : ℚ → ℚ) (p : ℕ) [Fact p.Prime] (a : ℤ)
+    (ha : ¬ (p : ℤ) ∣ a) (γ : ℤ_[p]ˣ) (L L' : PowerSeries ℤ_[p])
+    (hL : IsOrdinaryInterpolant sym p a γ L) (hL' : IsOrdinaryInterpolant sym p a γ L') :
+    L = L' := by
+  sorry
+
+/-- §1: uniqueness of the signed series (so `signedPAdicL` is canonical). -/
+theorem signedInterpolant_unique (sym : ℚ → ℚ) (p : ℕ) [Fact p.Prime] (e : ℕ) (he : e < 2)
+    (γ : ℤ_[p]ˣ) (L L' : PowerSeries ℤ_[p])
+    (hL : IsSignedInterpolant sym p e γ L) (hL' : IsSignedInterpolant sym p e γ L') :
+    L = L' := by
+  sorry
+
+/-- §1: "The series are then integral by the ordinary measure construction" (existence of the
+Mazur–Tate–Teitelbaum series in `ℤ_p⟦T⟧`, for good ordinary `p ∤ D`). -/
+theorem exists_ordinaryInterpolant (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M]
+    (F : Newform M 2) (hF : E.IsNewformOf F) (D : ℕ) (hD : 0 < D)
+    (hDint : ∀ x : ℚ, ∃ n : ℤ, (D : ℝ) * modSym E F x = n) :
+    ∃ P₀ : ℕ, ∀ p : ℕ, ∀ [Fact p.Prime], P₀ ≤ p → IsGoodPrime E p → ¬ p ∣ D →
+      ¬ (p : ℤ) ∣ ap E p → ∀ γ : ℤ_[p]ˣ, IsTopGenerator p γ →
+        ∃ L, IsOrdinaryInterpolant (modSymRat E F) p (ap E p) γ L := by
+  sorry
+
+/-- §1: "... and [Po, Remark 5.5 and Theorem 5.6]" (existence of Pollack's signed series in
+`ℤ_p⟦T⟧`, for good supersingular `p ∤ D` with `a_p = 0`). -/
+theorem exists_signedInterpolant (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M]
+    (F : Newform M 2) (hF : E.IsNewformOf F) (D : ℕ) (hD : 0 < D)
+    (hDint : ∀ x : ℚ, ∃ n : ℤ, (D : ℝ) * modSym E F x = n) :
+    ∃ P₀ : ℕ, ∀ p : ℕ, ∀ [Fact p.Prime], P₀ ≤ p → IsGoodPrime E p → ¬ p ∣ D →
+      ap E p = 0 → ∀ e < 2, ∀ γ : ℤ_[p]ˣ, IsTopGenerator p γ →
+        ∃ L, IsSignedInterpolant (modSymRat E F) p e γ L := by
+  sorry
+
+/-- §1: "Reduction identifies `Δ` with its counterpart at any lower positive exponent." -/
+theorem delta_reduction_bijective (p : ℕ) [Fact p.Prime] (i j : ℕ) (hi : 1 ≤ i) (hij : i ≤ j) :
+    Set.BijOn (ZMod.unitsMap (pow_dvd_pow p hij)) (Delta p j) (Delta p i) := by
+  sorry
+
+/-- §1: "The image of the chosen generator generates the cyclic group `G/Δ` of order
+`p^{j-1}`." -/
+theorem generator_generates_quotient (p : ℕ) [Fact p.Prime] (hp : p ≠ 2) (γ : ℤ_[p]ˣ)
+    (hγ : IsTopGenerator p γ) (j : ℕ) (hj : 2 ≤ j) :
+    Nat.card ((ZMod (p ^ j))ˣ ⧸ Delta p j) = p ^ (j - 1) ∧
+      Subgroup.zpowers (QuotientGroup.mk (s := Delta p j)
+        (Units.map (PadicInt.toZModPow j).toMonoidHom γ)) = ⊤ := by
+  sorry
+
+/-- §1: "They are even and have order `p^{j-1}`", and `|𝒳| = p^{j-2}(p-1)`,
+`τ(χ)τ(χ̄) = q`. -/
+theorem Xchars_facts (p : ℕ) [Fact p.Prime] (hp : p ≠ 2) (j : ℕ) (hj : 2 ≤ j) :
+    (Xchars p j).card = p ^ (j - 2) * (p - 1) ∧
+      ∀ χ ∈ Xchars p j, χ.Even ∧ orderOf χ = p ^ (j - 1) ∧
+        tau χ * tau χ⁻¹ = (p ^ j : ℂ) := by
+  sorry
+
+/-- §1, (birch): `∑_{aΔ ∈ G/Δ} S(a) χ(a) = τ(χ) L(E, χ̄, 1)/Ω` (sum over cosets written as
+`(p-1)⁻¹ ∑_{a ∈ G}`, since `S` is constant on cosets and `χ` is trivial on `Δ`, `|Δ| = p-1`). -/
+theorem birch (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M] (F : Newform M 2)
+    (hF : E.IsNewformOf F) (p : ℕ) [Fact p.Prime] (hp : p ≠ 2) (j : ℕ) (hj : 2 ≤ j)
+    (χ : DirichletCharacter ℂ (p ^ j)) (hχ : χ ∈ Xchars p j) :
+    (∑ a : (ZMod (p ^ j))ˣ, (S E F p j a : ℂ) * χ a) / (p - 1 : ℂ) =
+      tau χ * twistedL F χ⁻¹ / (period E : ℂ) := by
+  sorry
+
+/-- §1, (gap), ordinary case: if `μ(L_p(E)) ≠ 0` then `p ∣ D(S(a) - S(a'))` on fibers modulo
+`q/p`, for every `j ≥ 2`. -/
+theorem gap_of_ordinary (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M]
+    (F : Newform M 2) (hF : E.IsNewformOf F) (D : ℕ) (hD : 0 < D)
+    (hDint : ∀ x : ℚ, ∃ n : ℤ, (D : ℝ) * modSym E F x = n)
+    (p : ℕ) [Fact p.Prime] (hp : 5 ≤ p) (hgood : IsGoodPrime E p) (hord : ¬ (p : ℤ) ∣ ap E p)
+    (γ : ℤ_[p]ˣ) (hγ : IsTopGenerator p γ)
+    (hex : ∃ L, IsOrdinaryInterpolant (modSymRat E F) p (ap E p) γ L)
+    (hmu : ¬ MuVanishes p (ordinaryPAdicL E F p γ)) (j : ℕ) (hj : 2 ≤ j) :
+    GapProperty E F D p j := by
+  sorry
+
+/-- §1, (gap), signed case: if `μ(L_p^±(E)) ≠ 0` then (gap) holds for every `j ≥ 2` of the
+corresponding parity (`e = 0`: even, `e = 1`: odd). -/
+theorem gap_of_signed (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M]
+    (F : Newform M 2) (hF : E.IsNewformOf F) (D : ℕ) (hD : 0 < D)
+    (hDint : ∀ x : ℚ, ∃ n : ℤ, (D : ℝ) * modSym E F x = n)
+    (p : ℕ) [Fact p.Prime] (hp : 5 ≤ p) (hgood : IsGoodPrime E p) (hss : ap E p = 0)
+    (e : ℕ) (he : e < 2) (γ : ℤ_[p]ˣ) (hγ : IsTopGenerator p γ)
+    (hex : ∃ L, IsSignedInterpolant (modSymRat E F) p e γ L)
+    (hmu : ¬ MuVanishes p (signedPAdicL E F p e γ)) (j : ℕ) (hj : 2 ≤ j) (hje : j % 2 = e) :
+    GapProperty E F D p j := by
+  sorry
+
+/-- §1, (spacing): under (gap), `‖S°‖₁ ≤ (2D/p) ‖S°‖₂²` (normalized norms over `G`). -/
+theorem spacing (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M] (F : Newform M 2)
+    (D : ℕ) (hD : 0 < D) (p : ℕ) [Fact p.Prime] (j : ℕ) (hj : 2 ≤ j)
+    (hgap : GapProperty E F D p j) :
+    avgG p j (fun a => |Scirc E F p j a|) ≤
+      2 * D / p * avgG p j (fun a => Scirc E F p j a ^ 2) := by
+  sorry
+
+/-- §1, (fourier): the three Fourier identities for `S°`. -/
+theorem fourier (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M] (F : Newform M 2)
+    (hF : E.IsNewformOf F) (p : ℕ) [Fact p.Prime] (hp : p ≠ 2) (j : ℕ) (hj : 2 ≤ j) :
+    (∀ a : (ZMod (p ^ j))ˣ, (Scirc E F p j a : ℂ) =
+        1 / ((p : ℂ) ^ (j - 1) * period E) *
+          ∑ χ ∈ Xchars p j, χ a * tau χ⁻¹ * twistedL F χ) ∧
+    avgG p j (fun a => Scirc E F p j a ^ 2) = (p - 1) / period E ^ 2 * secondMoment F p j ∧
+    (∀ n : ℤ, (∑ a : (ZMod (p ^ j))ˣ,
+        (Scirc E F p j a : ℂ) * ZMod.stdAddChar (-(a : ZMod (p ^ j)) * (n : ZMod (p ^ j)))) /
+          Fintype.card (ZMod (p ^ j))ˣ =
+        1 / (period E : ℂ) *
+          ((∑ χ ∈ Xchars p j, χ⁻¹ (n : ZMod (p ^ j)) * twistedL F χ) / (Xchars p j).card)) := by
+  sorry
+
+/-! ## §2. Small rational representatives -/
+
+/-- §2, (scale): `log q ≍ p^s` with explicit constants `c₁, c₂`, for `q = p^j`. -/
+def InScale (s c₁ c₂ : ℝ) (p j : ℕ) : Prop :=
+  c₁ * (p : ℝ) ^ s ≤ Real.log ((p : ℝ) ^ j) ∧ Real.log ((p : ℝ) ^ j) ≤ c₂ * (p : ℝ) ^ s
+
+/-- §2: height `max(|a|, b)` of a reduced fraction `a/b`, `b > 0`. -/
+def ratHeight (r : ℚ) : ℝ := max (|(r.num : ℝ)|) (r.den : ℝ)
+
+/-- §2: `a/b` is *tame modulo `Q = p^i`*: `p ∤ ab` and its residue belongs to `Δ` modulo `Q`. -/
+def IsTame (p i : ℕ) (r : ℚ) : Prop :=
+  ¬ (p : ℤ) ∣ r.num ∧ ¬ p ∣ r.den ∧
+    ∃ η ∈ Delta p i, ((r.num : ZMod (p ^ i))) = (η : ZMod (p ^ i)) * (r.den : ZMod (p ^ i))
+
+/-- §2/§3: the unit `ξ` modulo `p^i` has a rational representative `a/b` (`p ∤ ab`,
+`a ≡ ξ b`) of height `≤ H`. -/
+def HasRepOfHeight (p i : ℕ) (ξ : (ZMod (p ^ i))ˣ) (H : ℝ) : Prop :=
+  ∃ r : ℚ, ratHeight r ≤ H ∧ ¬ (p : ℤ) ∣ r.num ∧ ¬ p ∣ r.den ∧
+    (r.num : ZMod (p ^ i)) = (ξ : ZMod (p ^ i)) * (r.den : ZMod (p ^ i))
+
+/-- §2: the multiplicative rank of a subset `S` of a field: the `ℤ`-rank (rank modulo torsion)
+of the subgroup of `Kˣ` generated by the nonzero elements of `S`. -/
+def mulRank {K : Type*} [Field K] (S : Set K) : ℕ :=
+  Module.finrank ℤ (Submodule.span ℤ
+    ((fun u : Kˣ => Additive.ofMul u) '' {u : Kˣ | (u : K) ∈ S}))
+
+/-- §2: height packing: a finite set of nonzero elements of a number field of degree `≤ d`,
+of rank `≤ r` and absolute logarithmic height `≤ L`, has `O_{d,r}((1 + L)^r)` elements. -/
+theorem height_packing (d r : ℕ) :
+    ∃ C : ℝ, ∀ (K : Type) [Field K] [NumberField K], Module.finrank ℚ K ≤ d →
+      ∀ S : Finset K, (0 : K) ∉ S → mulRank (S : Set K) ≤ r → ∀ L : ℝ, 0 ≤ L →
+        (∀ x ∈ S, NumberField.absLogHeight₁ x ≤ L) → (S.card : ℝ) ≤ C * (1 + L) ^ r := by
+  sorry
+
+/-- §2: "For fixed `B > 0` the tame fractions of height `≤ p^B` have rank at most two"
+(modulo `Q = p^i` with `log Q ≍ log q`, i.e. `c₃ j ≤ i ≤ c₄ j`, under (scale)). -/
+theorem tame_rank_le_two (s c₁ c₂ c₃ c₄ B : ℝ) (hs : 1 / 3 < s ∧ s < 1)
+    (hc : 0 < c₁ ∧ c₁ ≤ c₂) (hc' : 0 < c₃ ∧ c₃ ≤ c₄) (hB : 0 < B) :
+    ∃ P₀ : ℕ, ∀ p : ℕ, ∀ [Fact p.Prime], P₀ ≤ p → ∀ j i : ℕ, InScale s c₁ c₂ p j →
+      c₃ * j ≤ i → (i : ℝ) ≤ c₄ * j →
+        mulRank {r : ℚ | IsTame p i r ∧ ratHeight r ≤ (p : ℝ) ^ B} ≤ 2 := by
+  sorry
+
+/-- §2, (tail): the sum over positive tame fractions `a/b` modulo `Q = p^i` with
+`L < ab ≤ Q^{1/4}` of `d(a)² d(b)² (1 + log ab)/√(ab)` is `≪ L^{-1/4} + p^{-1/4}`. -/
+theorem tail (s c₁ c₂ c₃ c₄ : ℝ) (hs : 1 / 3 < s ∧ s < 1) (hc : 0 < c₁ ∧ c₁ ≤ c₂)
+    (hc' : 0 < c₃ ∧ c₃ ≤ c₄) :
+    ∃ C : ℝ, ∃ P₀ : ℕ, ∀ p : ℕ, ∀ [Fact p.Prime], P₀ ≤ p → ∀ j i : ℕ, InScale s c₁ c₂ p j →
+      c₃ * j ≤ i → (i : ℝ) ≤ c₄ * j → ∀ L : ℝ, 1 ≤ L →
+        (∑ ab ∈ (Finset.Icc 1 (p ^ i) ×ˢ Finset.Icc 1 (p ^ i)).filter (fun ab =>
+            Nat.Coprime ab.1 ab.2 ∧ IsTame p i ((ab.1 : ℚ) / ab.2) ∧ L < (ab.1 * ab.2 : ℝ) ∧
+              (ab.1 * ab.2 : ℝ) ≤ ((p : ℝ) ^ i) ^ (1 / 4 : ℝ)),
+          ((ab.1.divisors.card : ℝ) ^ 2 * (ab.2.divisors.card : ℝ) ^ 2 *
+            (1 + Real.log (ab.1 * ab.2)) / Real.sqrt (ab.1 * ab.2))) ≤
+          C * (L ^ (-(1 / 4 : ℝ)) + (p : ℝ) ^ (-(1 / 4 : ℝ))) := by
+  sorry
+
+/-- §2: `λ_f(n) = a_n/√n`. -/
+def lam {M : ℕ} [NeZero M] (F : Newform M 2) (n : ℕ) : ℂ := coeffF F n / Real.sqrt n
+
+/-- §2, (line): for positive `a, b` and `1 ≤ H ≤ H'`,
+`∑_{H ≤ l ≤ H'} |λ_f(al) λ_f(bl)|/l ≪ d(a)² d(b)² (1 + log(H'/H))`. -/
+theorem line_bound (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M]
+    (F : Newform M 2) (hF : E.IsNewformOf F) :
+    ∃ C : ℝ, ∀ a b : ℕ, 1 ≤ a → 1 ≤ b → ∀ H H' : ℝ, 1 ≤ H → H ≤ H' →
+      (∑ l ∈ (Finset.Icc 1 ⌊H'⌋₊).filter (fun l : ℕ => H ≤ (l : ℝ)),
+          ‖lam F (a * l) * lam F (b * l)‖ / l) ≤
+        C * (a.divisors.card : ℝ) ^ 2 * (b.divisors.card : ℝ) ^ 2 * (1 + Real.log (H' / H)) := by
+  sorry
+
+/-- §2: the Euclidean length of a shortest nonzero vector of a lattice `Λ ⊆ ℤ²`. -/
+def shortestLength (Λ : AddSubgroup (ℤ × ℤ)) : ℝ :=
+  sInf {r : ℝ | ∃ v ∈ Λ, v ≠ 0 ∧ r = Real.sqrt ((v.1 : ℝ) ^ 2 + (v.2 : ℝ) ^ 2)}
+
+/-- §2: the number of points of `Λ` in the rectangle `[y₁, y₁+U₁] × [y₂, y₂+U₂]`. -/
+def rectCount (Λ : AddSubgroup (ℤ × ℤ)) (y₁ y₂ U₁ U₂ : ℝ) : ℕ :=
+  Set.ncard {v : ℤ × ℤ | v ∈ Λ ∧ y₁ ≤ v.1 ∧ (v.1 : ℝ) ≤ y₁ + U₁ ∧ y₂ ≤ v.2 ∧
+    (v.2 : ℝ) ≤ y₂ + U₂}
+
+/-- §2: planar lattice count: `U₁U₂/D₀ + O(1 + max(U₁,U₂)/l)`; and `O(U₁U₂/D₀)` when the
+centered box `|x_i| ≤ 2U_i` contains two independent lattice vectors. -/
+theorem lattice_count :
+    ∃ C : ℝ, ∀ Λ : AddSubgroup (ℤ × ℤ), Λ.FiniteIndex → ∀ y₁ y₂ U₁ U₂ : ℝ, 0 ≤ U₁ → 0 ≤ U₂ →
+      |(rectCount Λ y₁ y₂ U₁ U₂ : ℝ) - U₁ * U₂ / Λ.index| ≤
+          C * (1 + max U₁ U₂ / shortestLength Λ) ∧
+        ((∃ v ∈ Λ, ∃ w ∈ Λ, v.1 * w.2 - v.2 * w.1 ≠ 0 ∧ |(v.1 : ℝ)| ≤ 2 * U₁ ∧
+            |(v.2 : ℝ)| ≤ 2 * U₂ ∧ |(w.1 : ℝ)| ≤ 2 * U₁ ∧ |(w.2 : ℝ)| ≤ 2 * U₂) →
+          (rectCount Λ y₁ y₂ U₁ U₂ : ℝ) ≤ C * (U₁ * U₂ / Λ.index)) := by
+  sorry
+
+/-! ## §3. The second moment -/
+
+/-- §3: `s` is *admissible* for a set `P` of primes and a parity `e`: for some constants, at
+every sufficiently large `p ∈ P` there is `j ≥ 2`, `j ≡ e (2)`, with (scale) and
+`M(q) ≤ C log q`. -/
+def IsAdmissible {M : ℕ} [NeZero M] (F : Newform M 2) (P : Set ℕ) (e : ℕ) (s : ℝ) : Prop :=
+  1 / 3 < s ∧ s < 1 ∧ ∃ c₁ c₂ C : ℝ, 0 < c₁ ∧ c₁ ≤ c₂ ∧ 0 < C ∧ ∃ P₀ : ℕ,
+    ∀ p ∈ P, ∀ [Fact p.Prime], P₀ ≤ p → ∃ j : ℕ, 2 ≤ j ∧ j % 2 = e ∧
+      InScale s c₁ c₂ p j ∧ secondMoment F p j ≤ C * Real.log ((p : ℝ) ^ j)
+
+/-- **Lemma 1** (`upper`), (amplify): if `𝒜 ⊆ Δ` consists of `m ≥ 1` roots with rational
+representatives of height `≤ q^{1/100}` modulo `q`, then `M(q) ≪ log q + (p/m)(1 + log p)²`
+(under (scale), constants depending on `E, s, c₁, c₂`). -/
+theorem lemma1_amplify (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M]
+    (F : Newform M 2) (hF : E.IsNewformOf F) (s c₁ c₂ : ℝ) (hs : 1 / 3 < s ∧ s < 1)
+    (hc : 0 < c₁ ∧ c₁ ≤ c₂) :
+    ∃ C : ℝ, ∃ P₀ : ℕ, ∀ p : ℕ, ∀ [Fact p.Prime], P₀ ≤ p → ∀ j : ℕ, 2 ≤ j →
+      InScale s c₁ c₂ p j → ∀ 𝒜 : Finset (ZMod (p ^ j))ˣ, 𝒜.Nonempty →
+        (∀ ξ ∈ 𝒜, ξ ∈ Delta p j ∧ HasRepOfHeight p j ξ (((p : ℝ) ^ j) ^ (1 / 100 : ℝ))) →
+        secondMoment F p j ≤
+          C * (Real.log ((p : ℝ) ^ j) + p / 𝒜.card * (1 + Real.log p) ^ 2) := by
+  sorry
+
+/-- **Lemma 1** (`upper`), second assertion: "`9/10` is admissible" (for every set of primes and
+either parity). -/
+theorem lemma1_admissible (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M]
+    (F : Newform M 2) (hF : E.IsNewformOf F) (P : Set ℕ) (e : ℕ) (he : e < 2) :
+    IsAdmissible F P e (9 / 10) := by
+  sorry
+
+/-- §3: `A(C, χ) = ∑_{n ≥ 1} a_n χ(n) n⁻¹ e^{-2πn/C}`. -/
+def Asum {M : ℕ} [NeZero M] (F : Newform M 2) {q : ℕ} (χ : DirichletCharacter ℂ q)
+    (C : ℝ) : ℂ :=
+  ∑' n : ℕ, coeffF F n * χ n / n * Real.exp (-2 * Real.pi * n / C)
+
+/-- §3, (afe): for primitive `χ` modulo `q` coprime to the level `N`, and `C > 0`,
+`L(E,χ,1) = A(C,χ) + w_E χ(N) τ(χ)²/q · A(Nq²/C, χ̄)`, with a sign `w_E = ±1` independent of
+`χ` and `C` (the root number of `E`). -/
+theorem afe (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M] (F : Newform M 2)
+    (hF : E.IsNewformOf F) :
+    ∃ w : ℂ, (w = 1 ∨ w = -1) ∧ ∀ q : ℕ, ∀ [NeZero q], Nat.Coprime q M →
+      ∀ χ : DirichletCharacter ℂ q, χ.IsPrimitive → ∀ C : ℝ, 0 < C →
+        twistedL F χ = Asum F χ C +
+          w * χ (M : ZMod q) * tau χ ^ 2 / q * Asum F χ⁻¹ (M * q ^ 2 / C) := by
+  sorry
+
+/-! ## §4. A lower bound for a fourth moment -/
+
+/-- §4: the cutoff `w`: smooth, valued in `[0,1]`, `= 1` on `[0,1/2]`, `= 0` on `[1,∞)`. -/
+def IsCutoff (w : ℝ → ℝ) : Prop :=
+  ContDiff ℝ (⊤ : ℕ∞) w ∧ (∀ x, 0 ≤ x → 0 ≤ w x ∧ w x ≤ 1) ∧
+    (∀ x, 0 ≤ x → x ≤ 1 / 2 → w x = 1) ∧ ∀ x, 1 ≤ x → w x = 0
+
+/-- §4: `Z = exp(p^β)`. -/
+def Zpar (p : ℕ) (β : ℝ) : ℝ := Real.exp ((p : ℝ) ^ β)
+
+/-- §4: `Y = exp(p^{β/2})`. -/
+def Ypar (p : ℕ) (β : ℝ) : ℝ := Real.exp ((p : ℝ) ^ (β / 2))
+
+/-- §4: the indices `1 ≤ n ≤ U` with `p ∤ n` (the support of `w(n/U)` within `n ≥ 1`). -/
+def idx (p : ℕ) (U : ℝ) : Finset ℕ := (Finset.Icc 1 ⌊U⌋₊).filter (fun n => ¬ p ∣ n)
+
+/-- §4: `P_U(χ) = ∑_{p ∤ n} λ_f(n) n^{-1/2} w(n/U) χ(n)`. -/
+def PU {M : ℕ} [NeZero M] (F : Newform M 2) (w : ℝ → ℝ) (p : ℕ) {q : ℕ}
+    (χ : DirichletCharacter ℂ q) (U : ℝ) : ℂ :=
+  ∑ n ∈ idx p U, lam F n / Real.sqrt n * w (n / U) * χ n
+
+/-- §4: `T_U(a) = ∑_{η ∈ Δ} ∑_{p ∤ n} λ_f(n) n^{-1/2} w(n/U) e_q(aηn)`. -/
+def TU {M : ℕ} [NeZero M] (F : Newform M 2) (w : ℝ → ℝ) (p j : ℕ) [Fact p.Prime] (U : ℝ)
+    (a : ZMod (p ^ j)) : ℂ :=
+  ∑ η ∈ (Delta p j : Set (ZMod (p ^ j))ˣ).toFinset, ∑ n ∈ idx p U,
+    lam F n / Real.sqrt n * w (n / U) * ZMod.stdAddChar (a * (η : ZMod (p ^ j)) * (n : ZMod (p ^ j)))
+
+/-- §4: `J = q⁻¹ ∑_{a mod q} |T_Z(a) - T_Y(a)|⁴` (all residues). -/
+def fourthMoment {M : ℕ} [NeZero M] (F : Newform M 2) (w : ℝ → ℝ) (p j : ℕ) [Fact p.Prime]
+    (β : ℝ) : ℝ :=
+  (∑ a : ZMod (p ^ j), ‖TU F w p j (Zpar p β) a - TU F w p j (Ypar p β) a‖ ^ 4) / (p ^ j : ℝ)
+
+/-- §4, (mix): `𝔼_χ |P_U|² ≍ log U` and `𝔼_χ L(E,χ,1) \overline{P_U(χ)} = 𝔼_χ |P_U|² + O(1)`,
+for `U = Y, Z` (under (scale), `0 < β < s`). -/
+theorem mix (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M] (F : Newform M 2)
+    (hF : E.IsNewformOf F) (s β c₁ c₂ : ℝ) (hs : 1 / 3 < s ∧ s < 1) (hβ : 0 < β ∧ β < s)
+    (hc : 0 < c₁ ∧ c₁ ≤ c₂) (w : ℝ → ℝ) (hw : IsCutoff w) :
+    ∃ C : ℝ, 0 < C ∧ ∃ P₀ : ℕ, ∀ p : ℕ, ∀ [Fact p.Prime], P₀ ≤ p → ∀ j : ℕ, 2 ≤ j →
+      InScale s c₁ c₂ p j → ∀ U ∈ ({Ypar p β, Zpar p β} : Set ℝ),
+        let m2 := (∑ χ ∈ Xchars p j, ‖PU F w p χ U‖ ^ 2) / (Xchars p j).card
+        (Real.log U / C ≤ m2 ∧ m2 ≤ C * Real.log U) ∧
+          ‖(∑ χ ∈ Xchars p j, twistedL F χ * (starRingEnd ℂ) (PU F w p χ U)) /
+              (Xchars p j).card - m2‖ ≤ C := by
+  sorry
+
+/-- **Lemma 2** (`lower`): under (gap), at an admissible scale with `M(q) ≤ C₀ log q`,
+`J ≫ p³ (log Z)⁴ / (log q)³`. -/
+theorem lemma2_lower (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M]
+    (F : Newform M 2) (hF : E.IsNewformOf F) (D : ℕ) (hD : 0 < D)
+    (hDint : ∀ x : ℚ, ∃ n : ℤ, (D : ℝ) * modSym E F x = n)
+    (s β c₁ c₂ C₀ : ℝ) (hs : 1 / 3 < s ∧ s < 1) (hβ : 0 < β ∧ β < s) (hc : 0 < c₁ ∧ c₁ ≤ c₂)
+    (w : ℝ → ℝ) (hw : IsCutoff w) :
+    ∃ c : ℝ, 0 < c ∧ ∃ P₀ : ℕ, ∀ p : ℕ, ∀ [Fact p.Prime], P₀ ≤ p → ∀ j : ℕ, 2 ≤ j →
+      InScale s c₁ c₂ p j → secondMoment F p j ≤ C₀ * Real.log ((p : ℝ) ^ j) →
+        GapProperty E F D p j →
+          c * (p : ℝ) ^ 3 * Real.log (Zpar p β) ^ 4 / Real.log ((p : ℝ) ^ j) ^ 3 ≤
+            fourthMoment F w p j β := by
+  sorry
+
+/-! ## §5. Counting the contributing quadruples -/
+
+/-- **Lemma 3** (`span`): for fixed `B, ε > 0` and `x ∈ Δ`, there are `O_{B,ε}(p^ε)` elements
+`z ∈ Δ` with `dz ≡ a + bx (mod q)`, `0 < |d| ≤ p^B`, `|a|, |b| ≤ p^B` (under (scale)). -/
+theorem lemma3_span (s c₁ c₂ B ε : ℝ) (hs : 1 / 3 < s ∧ s < 1) (hc : 0 < c₁ ∧ c₁ ≤ c₂)
+    (hB : 0 < B) (hε : 0 < ε) :
+    ∃ C : ℝ, ∃ P₀ : ℕ, ∀ p : ℕ, ∀ [Fact p.Prime], P₀ ≤ p → ∀ j : ℕ, 2 ≤ j →
+      InScale s c₁ c₂ p j → ∀ x ∈ Delta p j,
+        ((Finset.univ.filter (fun z : (ZMod (p ^ j))ˣ => z ∈ Delta p j ∧
+          ∃ a b d : ℤ, (d : ZMod (p ^ j)) * (z : ZMod (p ^ j)) = a + b * (x : ZMod (p ^ j)) ∧ 0 < |d| ∧
+            (|d| : ℝ) ≤ (p : ℝ) ^ B ∧ (|a| : ℝ) ≤ (p : ℝ) ^ B ∧ (|b| : ℝ) ≤ (p : ℝ) ^ B)).card
+          : ℝ) ≤ C * (p : ℝ) ^ ε := by
+  sorry
+
+/-- §5: `R₀`: the number of tame residues modulo `Q = p^{⌊j/2⌋}` admitting a rational
+representative of height `≤ 6Z³`. -/
+def R0 (p j : ℕ) [Fact p.Prime] (β : ℝ) : ℕ :=
+  (Finset.univ.filter (fun η : (ZMod (p ^ (j / 2)))ˣ =>
+    η ∈ Delta p (j / 2) ∧ HasRepOfHeight p (j / 2) η (6 * Zpar p β ^ 3))).card
+
+/-- §5, (individual): for each `η ∈ Δ`, the summand `F_η` of `T_Z - T_Y` with frequency
+multiplier `η` satisfies `q⁻¹ ∑_a |F_η(a)|⁴ ≪ (log Z)²`. -/
+theorem individual (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M]
+    (F : Newform M 2) (hF : E.IsNewformOf F) (s β c₁ c₂ : ℝ) (hs : 1 / 3 < s ∧ s < 1)
+    (hβ : 0 < β ∧ β < s) (hc : 0 < c₁ ∧ c₁ ≤ c₂) (w : ℝ → ℝ) (hw : IsCutoff w) :
+    ∃ C : ℝ, ∃ P₀ : ℕ, ∀ p : ℕ, ∀ [Fact p.Prime], P₀ ≤ p → ∀ j : ℕ, 2 ≤ j →
+      InScale s c₁ c₂ p j → ∀ η ∈ Delta p j,
+        (∑ a : ZMod (p ^ j), ‖∑ n ∈ idx p (Zpar p β),
+            lam F n / Real.sqrt n * (w (n / Zpar p β) - w (n / Ypar p β)) *
+              ZMod.stdAddChar (a * (η : ZMod (p ^ j)) * (n : ZMod (p ^ j)))‖ ^ 4) / (p ^ j : ℝ) ≤
+          C * Real.log (Zpar p β) ^ 2 := by
+  sorry
+
+/-- **Lemma 4** (`up4`): for every `ε > 0`, `J ≪_ε (p^{2+ε} + p R₀³)(log Z)²`. -/
+theorem lemma4_up4 (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M]
+    (F : Newform M 2) (hF : E.IsNewformOf F) (s β c₁ c₂ ε : ℝ) (hs : 1 / 3 < s ∧ s < 1)
+    (hβ : 0 < β ∧ β < s) (hc : 0 < c₁ ∧ c₁ ≤ c₂) (hε : 0 < ε) (w : ℝ → ℝ) (hw : IsCutoff w) :
+    ∃ C : ℝ, ∃ P₀ : ℕ, ∀ p : ℕ, ∀ [Fact p.Prime], P₀ ≤ p → ∀ j : ℕ, 2 ≤ j →
+      InScale s c₁ c₂ p j →
+        fourthMoment F w p j β ≤
+          C * ((p : ℝ) ^ (2 + ε) + p * (R0 p j β : ℝ) ^ 3) * Real.log (Zpar p β) ^ 2 := by
+  sorry
+
+end MuZero

@@ -1,0 +1,37 @@
+# μ = 0 (analytic, cyclotomic, large primes): Lean 4 formal specification — Phase 1
+
+Formal specification of the manuscript *Vanishing of cyclotomic analytic μ-invariants at large
+primes*, against Mathlib + Tau Ceti only.
+
+## Pinned environment
+* Lean `v4.37.0` (`lean-toolchain`)
+* Tau Ceti tag `main-2026-12-16` = commit `5eceea9073037a033fd61c84f586d182422eb7f2` (`lakefile.toml`)
+* Mathlib `b19a33db3379b26e9dd8e640ee93c4f0548fca0a` (inherited from Tau Ceti; `lake-manifest.json`)
+
+```bash
+lake exe cache get                      # Mathlib cache
+lake cache get --package=TauCeti        # Tau Ceti trusted cache
+LAKE_ARTIFACT_CACHE=true lake build Challenge
+lake comparator --json
+```
+
+## Files
+* `Challenge.lean` — all definitions (complete, axiom-clean) and 32 target theorems (`sorry`).
+* `Solution.lean` — Phase 2 workspace: verbatim copy of the challenge (proofs still `sorry`).
+* `comparator.json` — all 32 theorems, no definition holes, axioms `propext`, `Quot.sound`, `Classical.choice`.
+* `Correspondence.md`, `Blueprint.md`, `MissingMath.md` — audit documents.
+
+## Validation actually run (Phase 1)
+* `lake build Challenge`: success (only `sorry` warnings and module-system import notices).
+* `#print axioms` on all 45 definitions/instances: each depends only on `propext`, `Classical.choice`, `Quot.sound`.
+* `lake comparator --json` (sandboxed with bubblewrap; run as root in the container, contrary to
+  comparator requirement 5): `build_challenge`, `build_solution`, `export_*`, `compare_statements`:
+  success; `check_axioms`: failure (`sorryAx`) — expected, no proofs yet. Verdict: rejected.
+
+## Open review questions (to settle before freezing the challenge)
+* **Q1 (R1)** Sign `(-1)^⌈j/2⌉` in `IsSignedInterpolant`, derived from Pollack's normalisation.
+* **Q2 (R2)** `afe` asserts an unnamed root number `w = ±1`; name it via `Newform.frickeSign`?
+* **Q3 (R3)** Modularity enters as the hypothesis object `F, hF`; `exists_denominator` additionally
+  needs the modular parametrization. Keep as is, or replace `Ω` by the period of `f`?
+* **Q4** Scope: are lemmas stated for all large primes (as here) acceptable, and should internal
+  inequalities of §3 proofs ((avg), short/long blocks) also become targets?

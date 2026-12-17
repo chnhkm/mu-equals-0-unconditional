@@ -1,0 +1,13 @@
+name = "MuZero"
+defaultTargets = ["Challenge"]
+
+[[require]]
+name = "TauCeti"
+git = "https://github.com/TauCetiProject/TauCeti"
+rev = "5eceea9073037a033fd61c84f586d182422eb7f2"
+
+[[lean_lib]]
+name = "Challenge"
+
+[[lean_lib]]
+name = "Solution"
