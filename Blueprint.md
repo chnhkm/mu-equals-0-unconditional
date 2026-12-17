@@ -203,3 +203,23 @@ dichotomy on `k`-fold products, the rank bound, height packing) but replaces the
   `β_z` are nonzero and distinct (else `p ∣ d_z z` or `z ≡ z' (p)`), and `height_packing` gives
   `|S| ≪ (1 + log p)²`.
 * **Assembly.** `#set ≤ max((k! p)^{1/k}, C(1 + log p)²) · C(1 + log p)² ≪ p^ε`.
+
+## 8. (individual): the formal proof
+
+Status: **proved** in `Solution.lean` (namespaces `IndA`–`IndD`), axiom-clean, using no other
+target. It needs neither Ramanujan nor Rankin–Selberg: the mean square `Σ_{n<X}|a_n|² ≪ X²` is
+Mathlib's `CuspFormClass.exists_sum_range_norm_sq_qExpansion_coeff_le_of_mem_strictPeriods`.
+
+* **Smooth blocks** (`IndB.block_bound`, `IndB.block_bound_p`). The manuscript writes the block
+  as an integral of `f(t + v/U + i/U)` against the Fourier transform of `x⁻¹W(x)e^{2πx}`. The
+  formal proof uses instead the Fourier coefficients on the line `Im z = 1/U`
+  (`qExpansion_coeff_eq_intervalIntegral`): the block equals `∫₀¹ f(u + i/U) P(t − u) du` for a
+  trigonometric polynomial `P`, and `‖f‖ ≤ C U` there (`CuspFormClass.exists_bound`). The bound
+  `∫₀¹|P| ≪ 1/U` comes from second differences: `|P(v)| |1 − e(v)|² ≤ Σ|Δ²c|` and
+  `|1 − e(v)| ≥ 4 min(v, 1 − v)`. Multiples of `p` are removed by averaging over `t + l/p`, as in
+  the manuscript.
+* **Fourth moment** (`IndC.fourth_pieces`, `IndD.moment_bound`). The weights are split along the
+  ladder `U_l = min(2^l Y, Z)`; `G² = Σ_l P_l(P_l + 2Σ_{l'<l} P_{l'})`, the `l`-th term has
+  frequencies in `(2^{l-1}Y, 2^{l+2}Y)`, terms three apart are orthogonal modulo `q` (all
+  frequencies are below `4Z < q`), and discrete Parseval bounds each term. The average over `a` is
+  taken over residues directly; no passage to `∫ dt` is needed.
