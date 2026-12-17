@@ -29,6 +29,8 @@ import Mathlib.GroupTheory.FiniteAbelian.Duality
 import TauCeti.NumberTheory.ModularForms.ModularSymbols.Period.Integral
 import TauCeti.NumberTheory.ModularForms.Cusps.Basic
 import TauCeti.NumberTheory.ModularForms.Newforms.Conjugate
+import TauCeti.NumberTheory.Height.Absolute
+import TauCeti.NumberTheory.Height.FiniteOrder
 
 set_option autoImplicit false
 
@@ -2064,13 +2066,226 @@ def mulRank {K : Type*} [Field K] (S : Set K) : ℕ :=
   Module.finrank ℤ (Submodule.span ℤ
     ((fun u : Kˣ => Additive.ofMul u) '' {u : Kˣ | (u : K) ∈ S}))
 
+namespace PackAux
+open NumberField
+
+/-- algebraic numbers in `ℂ` of degree `≤ d` and multiplicative height `≤ B` -/
+def ASet (d : ℕ) (B : ℝ) : Set ℂ :=
+  {x : ℂ | IsAlgebraic ℚ x ∧ (minpoly ℚ x).natDegree ≤ d ∧ absMulHeight₁ x ≤ B}
+
+lemma ASet_finite (d : ℕ) (B : ℝ) : (ASet d B).Finite := TauCeti.finite_setOf_absMulHeight₁_le d B
+
+/-- uniform lower bound for positive heights in degree `≤ d` -/
+lemma exists_height_gap (d : ℕ) : ∃ c : ℝ, 0 < c ∧ ∀ x : ℂ, IsAlgebraic ℚ x →
+    (minpoly ℚ x).natDegree ≤ d → 0 < absLogHeight₁ x → c ≤ absLogHeight₁ x := by
+  set A := (ASet_finite d 2).toFinset.filter (fun x => 0 < absLogHeight₁ x)
+  by_cases hA : A.Nonempty
+  · obtain ⟨x₀, hx₀, hmin⟩ := A.exists_min_image absLogHeight₁ hA
+    refine ⟨min (Real.log 2) (absLogHeight₁ x₀), lt_min (Real.log_pos (by norm_num))
+      (Finset.mem_filter.mp hx₀).2, fun x hx hd hpos => ?_⟩
+    by_cases hB : absMulHeight₁ x ≤ 2
+    · exact (min_le_right _ _).trans (hmin x (Finset.mem_filter.mpr
+        ⟨(Set.Finite.mem_toFinset _).mpr ⟨hx, hd, hB⟩, hpos⟩))
+    · refine (min_le_left _ _).trans ?_
+      rw [absLogHeight₁]
+      exact Real.log_le_log (by norm_num) (not_le.mp hB).le
+  · refine ⟨Real.log 2, Real.log_pos (by norm_num), fun x hx hd hpos => ?_⟩
+    by_cases hB : absMulHeight₁ x ≤ 2
+    · exact absurd ⟨x, Finset.mem_filter.mpr
+        ⟨(Set.Finite.mem_toFinset _).mpr ⟨hx, hd, hB⟩, hpos⟩⟩ hA
+    · rw [absLogHeight₁]
+      exact Real.log_le_log (by norm_num) (not_le.mp hB).le
+
+variable {K : Type} [Field K] [NumberField K]
+
+lemma isAlgebraic (x : K) : IsAlgebraic ℚ x := Algebra.IsAlgebraic.isAlgebraic x
+
+lemma emb_props (σ : K →ₐ[ℚ] ℂ) (x : K) : IsAlgebraic ℚ (σ x) ∧
+    (minpoly ℚ (σ x)).natDegree ≤ Module.finrank ℚ K ∧
+    absLogHeight₁ (σ x) = absLogHeight₁ x ∧ absMulHeight₁ (σ x) = absMulHeight₁ x := by
+  refine ⟨(isAlgebraic x).algHom σ, ?_, absLogHeight₁_map σ.toRingHom x,
+    absMulHeight₁_map σ.toRingHom x⟩
+  rw [minpoly.algHom_eq σ σ.injective x]
+  exact minpoly.natDegree_le x
+
+lemma height_gap_K (d : ℕ) (c : ℝ) (hc : ∀ x : ℂ, IsAlgebraic ℚ x →
+    (minpoly ℚ x).natDegree ≤ d → 0 < absLogHeight₁ x → c ≤ absLogHeight₁ x)
+    (hK : Module.finrank ℚ K ≤ d) (x : K) (hx : 0 < absLogHeight₁ x) : c ≤ absLogHeight₁ x := by
+  let σ : K →ₐ[ℚ] ℂ := IsAlgClosed.lift
+  obtain ⟨h1, h2, h3, -⟩ := emb_props σ x
+  rw [← h3] at hx ⊢
+  exact hc _ h1 (h2.trans hK) hx
+
+lemma height_torsion (t : K) (ht : IsOfFinOrder t) : absLogHeight₁ t = 0 :=
+  (absLogHeight₁_eq_zero_iff (Algebra.IsIntegral.isIntegral t)).mpr (Or.inr ht)
+
+lemma height_mul_torsion (w t : K) (ht : IsOfFinOrder t) :
+    absLogHeight₁ (w * t) = absLogHeight₁ w := by
+  have h0 := height_torsion t ht
+  apply le_antisymm
+  · have := absLogHeight₁_mul_le (isAlgebraic w) (isAlgebraic t); linarith
+  · rcases eq_or_ne t 0 with rfl | ht0
+    · exfalso
+      obtain ⟨n, hn, h⟩ := isOfFinOrder_iff_pow_eq_one.mp ht
+      rw [zero_pow hn.ne'] at h; exact zero_ne_one h
+    have e : w = w * t * t⁻¹ := by field_simp
+    have := absLogHeight₁_mul_le (isAlgebraic (w * t)) (isAlgebraic t⁻¹)
+    rw [← e, absLogHeight₁_inv, h0] at this; linarith
+
+lemma torsion_bound (d : ℕ) (hK : Module.finrank ℚ K ≤ d) :
+    {t : K | IsOfFinOrder t}.Finite ∧ {t : K | IsOfFinOrder t}.ncard ≤ (ASet d 1).ncard := by
+  let σ : K →ₐ[ℚ] ℂ := IsAlgClosed.lift
+  have hmaps : Set.MapsTo σ {t : K | IsOfFinOrder t} (ASet d 1) := by
+    intro t ht
+    obtain ⟨h1, h2, -, h4⟩ := emb_props σ t
+    refine ⟨h1, h2.trans hK, ?_⟩
+    rw [h4]
+    have h0 := height_torsion t ht
+    rw [absLogHeight₁] at h0
+    have hge := one_le_absMulHeight₁ t
+    rcases Real.log_eq_zero.mp h0 with h | h | h <;> linarith
+  have hinj : Set.InjOn σ {t : K | IsOfFinOrder t} := σ.injective.injOn
+  exact ⟨Set.Finite.of_finite_image ((ASet_finite d 1).subset (Set.image_subset_iff.mpr hmaps)) hinj,
+    Set.ncard_le_ncard_of_injOn σ hmaps hinj (ASet_finite d 1)⟩
+
+lemma card_le_core (r : ℕ) (c : ℝ) (hc0 : 0 < c)
+    (hgap : ∀ x : K, 0 < absLogHeight₁ x → c ≤ absLogHeight₁ x) (N : ℕ)
+    (htf : {t : K | IsOfFinOrder t}.Finite) (htors : {t : K | IsOfFinOrder t}.ncard ≤ N)
+    (S : Finset K) (h0 : (0 : K) ∉ S) (hr : mulRank (S : Set K) ≤ r) (L : ℝ) (hL : 0 ≤ L)
+    (hS : ∀ x ∈ S, absLogHeight₁ x ≤ L) : (S.card : ℝ) ≤ N * ((⌊2 * L / c⌋₊ + 1 : ℕ) : ℝ) ^ r := by
+  classical
+  set m : ℕ := ⌊2 * L / c⌋₊ + 1
+  have hm0 : 0 < m := Nat.succ_pos _
+  have hmc : 2 * L / c < m := by simp only [m]; push_cast; exact Nat.lt_floor_add_one _
+  set U : Set (Additive Kˣ) := (fun u : Kˣ => Additive.ofMul u) '' {u : Kˣ | (u : K) ∈ S}
+  have hUfin : U.Finite := by
+    refine Set.Finite.image _ ?_
+    exact (S.finite_toSet).preimage Units.val_injective.injOn
+  set G := Submodule.span ℤ U
+  have : Module.Finite ℤ G := Module.Finite.span_of_finite ℤ hUfin
+  set G' := G ⧸ Submodule.torsion ℤ G
+  set ι := Module.Free.ChooseBasisIndex ℤ G'
+  set b : Module.Basis ι ℤ G' := Module.Free.chooseBasis ℤ G'
+  have hι : Fintype.card ι ≤ r := by
+    rw [← Module.finrank_eq_card_chooseBasisIndex]
+    refine le_trans ?_ hr
+    exact Module.finrank_le_finrank_of_rank_le_rank (by rw [Cardinal.lift_id, Cardinal.lift_id]; exact rank_quotient_le (Submodule.torsion ℤ G)) (Module.rank_lt_aleph0 ℤ G)
+  have hmemG : ∀ x (hx : x ∈ S), Additive.ofMul (Units.mk0 x (fun h => h0 (h ▸ hx))) ∈ G :=
+    fun x hx => Submodule.subset_span ⟨_, by simpa using hx, rfl⟩
+  let φ : K → ι → ZMod m := fun x => if hx : x ∈ S then
+    fun i => ((b.repr (Submodule.Quotient.mk ⟨_, hmemG x hx⟩)) i : ZMod m) else 0
+  -- key claim: equal coordinates force a quotient of finite order
+  have hkey : ∀ x ∈ S, ∀ y ∈ S, φ x = φ y → IsOfFinOrder (x / y) := by
+    intro x hx y hy hxy
+    have hx0 : x ≠ 0 := fun h => h0 (h ▸ hx)
+    have hy0 : y ≠ 0 := fun h => h0 (h ▸ hy)
+    set gx : G := ⟨_, hmemG x hx⟩
+    set gy : G := ⟨_, hmemG y hy⟩
+    have hdvd : ∀ i, (m : ℤ) ∣ b.repr (Submodule.Quotient.mk gx - Submodule.Quotient.mk gy) i := by
+      intro i
+      have h1 := congrFun hxy i
+      simp only [φ, dif_pos hx, dif_pos hy] at h1
+      rw [map_sub, Finsupp.sub_apply]
+      apply (ZMod.intCast_zmod_eq_zero_iff_dvd _ _).mp
+      push_cast; rw [h1, sub_self]
+    choose t ht using hdvd
+    set z' : G' := b.equivFun.symm t
+    have hw : Submodule.Quotient.mk gx - Submodule.Quotient.mk gy = (m : ℤ) • z' := by
+      apply b.equivFun.injective
+      ext i
+      rw [map_smul, b.equivFun.apply_symm_apply, Module.Basis.equivFun_apply, ht i]
+      simp
+    obtain ⟨z, hz⟩ := Submodule.Quotient.mk_surjective _ z'
+    have htor : gx - gy - (m : ℤ) • z ∈ Submodule.torsion ℤ G := by
+      rw [← Submodule.Quotient.mk_eq_zero, Submodule.Quotient.mk_sub, Submodule.Quotient.mk_sub,
+        Submodule.Quotient.mk_smul, hz, hw, sub_self]
+    obtain ⟨a, ha⟩ := (Submodule.mem_torsion_iff _).mp htor
+    have ha' : (a : ℤ) • ((gx : Additive Kˣ) - gy - (m : ℤ) • (z : Additive Kˣ)) = 0 := by
+      have := congrArg Subtype.val ha; simpa [Submonoid.smul_def] using this
+    set Z : Kˣ := Additive.toMul (z : Additive Kˣ)
+    have hT : IsOfFinOrder (Units.mk0 x hx0 / Units.mk0 y hy0 / Z ^ m) := by
+      rw [isOfFinOrder_iff_zpow_eq_one]
+      refine ⟨a, nonZeroDivisors.coe_ne_zero a, ?_⟩
+      have := congrArg Additive.toMul ha'
+      simpa [gx, gy, Z, toMul_zsmul, toMul_sub, toMul_nsmul, zpow_natCast] using this
+    set T := Units.mk0 x hx0 / Units.mk0 y hy0 / Z ^ m
+    have hTK : IsOfFinOrder (T : K) := (Units.coeHom K).isOfFinOrder hT
+    have hxy' : x / y = (Z : K) ^ m * (T : K) := by
+      have : Units.mk0 x hx0 / Units.mk0 y hy0 = Z ^ m * T := by simp only [T]; rw [mul_div_cancel]
+      have := congrArg Units.val this
+      simpa using this
+    have hhxy : absLogHeight₁ (x / y) ≤ 2 * L := by
+      rw [div_eq_mul_inv]
+      have := absLogHeight₁_mul_le (isAlgebraic x) (isAlgebraic y⁻¹)
+      rw [absLogHeight₁_inv] at this
+      linarith [hS x hx, hS y hy]
+    rw [hxy', height_mul_torsion _ _ hTK, absLogHeight₁_pow] at hhxy
+    have hZc : absLogHeight₁ (Z : K) < c := by
+      have hm' : (0 : ℝ) < m := by exact_mod_cast hm0
+      have h2 : absLogHeight₁ (Z : K) ≤ 2 * L / m := by rw [le_div_iff₀ hm']; linarith
+      refine lt_of_le_of_lt h2 ?_
+      rw [div_lt_iff₀ hm']
+      rw [div_lt_iff₀ hc0] at hmc
+      linarith
+    have hZ0 : absLogHeight₁ (Z : K) = 0 :=
+      le_antisymm (not_lt.mp fun hpos => absurd (hgap _ hpos) (not_le.mpr hZc))
+        (zero_le_absLogHeight₁ _)
+    have hZfin : IsOfFinOrder (Z : K) :=
+      ((absLogHeight₁_eq_zero_iff (Algebra.IsIntegral.isIntegral _)).mp hZ0).resolve_left
+        Z.ne_zero
+    rw [hxy']
+    exact (hZfin.pow).mul hTK
+  have hfib : ∀ v ∈ S.image φ, (S.filter (fun x => φ x = v)).card ≤ N := by
+    intro v hv
+    obtain ⟨x₀, hx₀, rfl⟩ := Finset.mem_image.mp hv
+    have hx₀0 : x₀ ≠ 0 := fun h => h0 (h ▸ hx₀)
+    refine le_trans ?_ htors
+    rw [← Set.ncard_coe_finset]
+    refine Set.ncard_le_ncard_of_injOn (fun y => x₀ / y) ?_ ?_ htf
+    · intro y hy
+      simp only [Finset.coe_filter, Set.mem_setOf_eq] at hy
+      exact hkey x₀ hx₀ y hy.1 hy.2.symm
+    · intro y hy y' hy' he
+      simp only [Finset.coe_filter, Set.mem_setOf_eq] at hy hy'
+      have hy0 : y ≠ 0 := fun h => h0 (h ▸ hy.1)
+      have hy0' : y' ≠ 0 := fun h => h0 (h ▸ hy'.1)
+      simp only at he
+      field_simp at he
+      exact he.symm
+  have h1 := Finset.card_le_mul_card_image S N hfib
+  have h2 : (S.image φ).card ≤ m ^ r := by
+    calc (S.image φ).card ≤ Fintype.card (ι → ZMod m) := Finset.card_le_univ _
+      _ = m ^ Fintype.card ι := by rw [Fintype.card_fun, ZMod.card]
+      _ ≤ m ^ r := Nat.pow_le_pow_right hm0 hι
+  have : S.card ≤ N * m ^ r := h1.trans (Nat.mul_le_mul_left N h2)
+  exact_mod_cast this
+
+end PackAux
+
+open PackAux NumberField in
 /-- §2: height packing: a finite set of nonzero elements of a number field of degree `≤ d`,
 of rank `≤ r` and absolute logarithmic height `≤ L`, has `O_{d,r}((1 + L)^r)` elements. -/
 theorem height_packing (d r : ℕ) :
     ∃ C : ℝ, ∀ (K : Type) [Field K] [NumberField K], Module.finrank ℚ K ≤ d →
       ∀ S : Finset K, (0 : K) ∉ S → mulRank (S : Set K) ≤ r → ∀ L : ℝ, 0 ≤ L →
         (∀ x ∈ S, NumberField.absLogHeight₁ x ≤ L) → (S.card : ℝ) ≤ C * (1 + L) ^ r := by
-  sorry
+  obtain ⟨c, hc0, hc⟩ := exists_height_gap d
+  set N := (ASet d 1).ncard
+  refine ⟨N * max 1 (2 / c) ^ r, fun K _ _ hK S h0 hr L hL hS => ?_⟩
+  obtain ⟨htf, htors⟩ := torsion_bound (K := K) d hK
+  have h := card_le_core r c hc0 (height_gap_K d c hc hK) N htf htors S h0 hr L hL hS
+  refine h.trans ?_
+  rw [mul_assoc, ← mul_pow]
+  gcongr
+  have hfl : (⌊2 * L / c⌋₊ : ℝ) ≤ 2 * L / c := Nat.floor_le (by positivity)
+  push_cast
+  calc (⌊2 * L / c⌋₊ : ℝ) + 1 ≤ 2 * L / c + 1 := by linarith
+    _ = 2 / c * L + 1 := by ring
+    _ ≤ max 1 (2 / c) * L + max 1 (2 / c) * 1 := by
+        gcongr
+        · exact le_max_right _ _
+        · rw [mul_one]; exact le_max_left _ _
+    _ = max 1 (2 / c) * (1 + L) := by ring
 
 /-- §2: "For fixed `B > 0` the tame fractions of height `≤ p^B` have rank at most two"
 (modulo `Q = p^i` with `log Q ≍ log q`, i.e. `c₃ j ≤ i ≤ c₄ j`, under (scale)). -/
