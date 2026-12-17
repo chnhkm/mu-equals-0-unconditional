@@ -47,6 +47,15 @@ Proved, each axiom-clean (`#print axioms`: `propext`, `Classical.choice`, `Quot.
 `generator_generates_quotient`, `spacing`, `ordinaryInterpolant_unique`,
 `signedInterpolant_unique`, `Xchars_facts`, `gap_of_ordinary`, `gap_of_signed`, `integrableOn_modSym`, `birch`, `fourier`, `height_packing`, `tame_rank_le_two`, `tail`, `lattice_count` (17 / 32).
 
+Proved from other targets (the proof is complete, but it uses targets that are still `sorry`):
+* `main_theorem`, by the descent of the final section of the manuscript. It rests exactly on
+  `exists_denominator`, `exists_ordinaryInterpolant`, `exists_signedInterpolant`,
+  `lemma1_admissible`, `lemma1_amplify`, `lemma2_lower` and `lemma4_up4`. Because its proof uses
+  the lemmas of §3–§5, `main_theorem` is placed at the end of `Solution.lean`.
+
+`scripts/SorryDeps.lean` prints, for every target, the unproved targets it rests on
+(`lake env lean scripts/SorryDeps.lean`).
+
 Latest `lake comparator`: `compare_statements` succeeds; `check_axioms` fails on `sorryAx`
 from the 15 remaining targets.
 
