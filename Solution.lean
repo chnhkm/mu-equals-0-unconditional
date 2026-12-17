@@ -24,6 +24,8 @@ import Mathlib.NumberTheory.Padics.Hensel
 import TauCeti.AlgebraicGeometry.EllipticCurve.HasseBound
 import TauCeti.Analysis.Normed.Field.RootsOfUnity
 import TauCeti.RingTheory.PowerSeries.Weierstrass.DiscreteValuationRing
+import Mathlib.NumberTheory.LSeries.Nonvanishing
+import Mathlib.GroupTheory.FiniteAbelian.Duality
 
 set_option autoImplicit false
 
@@ -651,13 +653,216 @@ theorem generator_generates_quotient (p : ℕ) [Fact p.Prime] (hp : p ≠ 2) (γ
   apply Subgroup.eq_top_of_card_eq
   rw [Nat.card_zpowers, hx, hQ, show j - 2 + 1 = j - 1 by omega]
 
+namespace XAux
+
+/-- number of Dirichlet characters trivial on a subgroup -/
+lemma card_trivialOn (n : ℕ) [NeZero n] (H : Subgroup (ZMod n)ˣ) :
+    Nat.card {χ : DirichletCharacter ℂ n // ∀ h ∈ H, χ (h : ZMod n) = 1} = H.index := by
+  have : HasEnoughRootsOfUnity ℂ (Monoid.exponent (ZMod n)ˣ) := inferInstance
+  rw [Subgroup.index_eq_card, ← CommGroup.card_domRestrictHom_ker (M := ℂ) H]
+  refine Nat.card_congr ?_
+  refine (MulChar.equivToUnitHom.subtypeEquiv ?_)
+  intro χ
+  rw [MonoidHom.mem_ker]
+  constructor
+  · intro h
+    ext ⟨x, hx⟩
+    show (χ.toUnitHom x : ℂ) = 1
+    rw [MulChar.coe_toUnitHom]; exact h x hx
+  · intro h x hx
+    have := congrArg (fun φ => ((φ ⟨x, hx⟩ : ℂˣ) : ℂ)) h
+    change (χ.toUnitHom x : ℂ) = 1 at this
+    rwa [MulChar.coe_toUnitHom] at this
+
+variable {p : ℕ} [hpf : Fact p.Prime]
+
+lemma neg_one_mem_Delta (hp : p ≠ 2) (j : ℕ) : (-1 : (ZMod (p ^ j))ˣ) ∈ Delta p j := by
+  rw [mem_Delta]
+  apply Even.neg_one_pow
+  have ho : Odd p := hpf.out.odd_of_ne_two hp
+  obtain ⟨k, hk⟩ := ho
+  exact ⟨k, by omega⟩
+
+lemma pow_mem_Delta (j : ℕ) (hj : 1 ≤ j) (a : (ZMod (p ^ j))ˣ) : a ^ (p ^ (j - 1)) ∈ Delta p j := by
+  rw [mem_Delta, ← pow_mul, ← card_units_pow p j hj, pow_card_eq_one']
+
+lemma card_ker_red (j : ℕ) (hj : 2 ≤ j) : Nat.card (redUnits p j).ker = p := by
+  have h := Subgroup.card_ker_mul_card_of_surjective (f := redUnits p j)
+    (ZMod.unitsMap_surjective _)
+  rw [card_units_pow p j (by omega), card_units_pow p (j - 1) (by omega)] at h
+  have hp := hpf.out
+  have hpos : 0 < p ^ (j - 1 - 1) * (p - 1) :=
+    Nat.mul_pos (pow_pos hp.pos _) (by have := hp.two_le; omega)
+  apply Nat.eq_of_mul_eq_mul_right hpos
+  rw [h, ← mul_assoc, ← pow_succ']
+  congr 2; omega
+
+lemma exists_gen (j : ℕ) (hj : 2 ≤ j) (hp : p ≠ 2) :
+    ∃ g : (ZMod (p ^ j))ˣ, g ^ (p ^ (j - 2)) ∈ (redUnits p j).ker ∧ g ^ (p ^ (j - 2)) ≠ 1 := by
+  obtain ⟨u, hu1, hu2⟩ := TauCeti.exists_mem_unitsPrincipal_and_notMem_succ_of_pos (p := p)
+    (f := 1) one_pos
+  refine ⟨Units.map (PadicInt.toZModPow j).toMonoidHom u, ?_, ?_⟩
+  · have hm := TauCeti.pow_pow_mem_unitsPrincipal (p := p) one_pos hu1 (j - 2)
+    rw [TauCeti.mem_unitsPrincipal_iff_toZModPow, show 1 + (j - 2) = j - 1 by omega] at hm
+    have e : ∀ y, ZMod.castHom (pow_dvd_pow p (Nat.sub_le j 1)) (ZMod (p ^ (j - 1)))
+        (PadicInt.toZModPow j y) = PadicInt.toZModPow (j - 1) y :=
+      fun y => RingHom.congr_fun (PadicInt.zmod_cast_comp_toZModPow (j - 1) j (by omega)) y
+    rw [MonoidHom.mem_ker, ← map_pow, Units.ext_iff, redUnits, ZMod.unitsMap_val, Units.coe_map,
+      Units.val_one, ← hm]
+    exact e _
+  · have hn := TauCeti.pow_pow_notMem_unitsPrincipal (p := p) (f := 1) one_pos
+      (fun h => absurd h hp) hu1 hu2 (j - 2)
+    rw [show 1 + (j - 2) + 1 = j by omega, TauCeti.mem_unitsPrincipal_iff_toZModPow] at hn
+    intro h
+    apply hn
+    have := congrArg Units.val h
+    simpa [← map_pow] using this
+
+lemma ker_pow (j : ℕ) (hj : 2 ≤ j) (hp : p ≠ 2) (κ : (ZMod (p ^ j))ˣ)
+    (hκ : κ ∈ (redUnits p j).ker) : ∃ b : (ZMod (p ^ j))ˣ, κ = b ^ (p ^ (j - 2)) := by
+  obtain ⟨g, hg1, hg2⟩ := exists_gen j hj hp
+  set K := (redUnits p j).ker
+  set x : K := ⟨_, hg1⟩
+  have hx1 : x ≠ 1 := fun h => hg2 (congrArg Subtype.val h)
+  have hcard := card_ker_red (p := p) j hj
+  have hord : orderOf x = p := by
+    have hd := orderOf_dvd_natCard x
+    rw [hcard] at hd
+    rcases (Nat.dvd_prime hpf.out).mp hd with h | h
+    · exact absurd (orderOf_eq_one_iff.mp h) hx1
+    · exact h
+  have : Finite K := inferInstance
+  have htop : Subgroup.zpowers x = ⊤ :=
+    Subgroup.eq_top_of_card_eq _ (by rw [Nat.card_zpowers, hord, hcard])
+  obtain ⟨m, hm⟩ := Subgroup.mem_zpowers_iff.mp (htop ▸ Subgroup.mem_top (⟨κ, hκ⟩ : K))
+  refine ⟨g ^ m, ?_⟩
+  have := congrArg Subtype.val hm
+  simp only [Subgroup.coe_zpow, x] at this
+  rw [← this, ← zpow_natCast, ← zpow_natCast, ← zpow_mul, ← zpow_mul, mul_comm]
+
+/-- characters factoring through `p^(j-1)` -/
+lemma not_primitive_iff (j : ℕ) (hj : 1 ≤ j) (χ : DirichletCharacter ℂ (p ^ j)) :
+    ¬ χ.IsPrimitive ↔ χ.FactorsThrough (p ^ (j - 1)) := by
+  have hp := hpf.out
+  constructor
+  · intro hnp
+    obtain ⟨i, hi, hci⟩ := (Nat.dvd_prime_pow hp).mp χ.conductor_dvd_level
+    have hij : i ≠ j := fun h => hnp (by rw [DirichletCharacter.isPrimitive_def, hci, h])
+    have hdvd : p ^ i ∣ p ^ (j - 1) := pow_dvd_pow p (by omega)
+    have hf := χ.factorsThrough_conductor
+    rw [hci, DirichletCharacter.factorsThrough_iff_ker_unitsMap (pow_dvd_pow p hi)] at hf
+    rw [DirichletCharacter.factorsThrough_iff_ker_unitsMap (pow_dvd_pow p (Nat.sub_le j 1))]
+    refine le_trans (fun x hx => ?_) hf
+    rw [MonoidHom.mem_ker] at hx ⊢
+    rw [← ZMod.unitsMap_comp hdvd (pow_dvd_pow p (Nat.sub_le j 1)), MonoidHom.comp_apply, hx,
+      map_one]
+  · intro hf hprim
+    have h1 : χ.conductor ≤ p ^ (j - 1) := Nat.sInf_le hf
+    rw [DirichletCharacter.isPrimitive_def] at hprim
+    rw [hprim] at h1
+    have := Nat.pow_lt_pow_right hp.one_lt (show j - 1 < j by omega)
+    omega
+
+lemma index_Delta (j : ℕ) (hj : 1 ≤ j) : (Delta p j).index = p ^ (j - 1) := by
+  have h := (Delta p j).card_mul_index
+  rw [card_Delta p j hj (delta_reduction_bijective p 1 j le_rfl hj),
+    card_units_pow p j hj] at h
+  have hpos : 0 < p - 1 := by have := hpf.out.two_le; omega
+  exact Nat.eq_of_mul_eq_mul_left hpos (h.trans (mul_comm _ _))
+
+open ComplexConjugate in
+lemma gauss_inv_eq_conj {N : ℕ} [NeZero N] (χ : DirichletCharacter ℂ N) (he : χ (-1) = 1) :
+    gaussSum χ⁻¹ ZMod.stdAddChar = conj (gaussSum χ ZMod.stdAddChar) := by
+  have hψ : ∀ a : ZMod N, conj (ZMod.stdAddChar a) = ZMod.stdAddChar (-a) := by
+    intro a
+    rw [ZMod.stdAddChar_apply, ZMod.stdAddChar_apply, AddChar.map_neg_eq_inv,
+      Circle.coe_inv_eq_conj]
+  have hinv : χ⁻¹ (-1) = 1 := by rw [← MulChar.star_apply', he, star_one]
+  unfold gaussSum
+  rw [map_sum]
+  simp_rw [map_mul, hψ, ← MulChar.star_apply']
+  simp only [MulChar.star_apply']
+  refine (Fintype.sum_equiv (Equiv.neg _) _ _ fun a => ?_)
+  simp only [Equiv.neg_apply, neg_neg]
+  rw [show -a = -1 * a by ring, map_mul, he, one_mul, starRingEnd_apply, MulChar.star_apply']
+
+end XAux
+
 /-- §1: "They are even and have order `p^{j-1}`", and `|𝒳| = p^{j-2}(p-1)`,
 `τ(χ)τ(χ̄) = q`. -/
 theorem Xchars_facts (p : ℕ) [Fact p.Prime] (hp : p ≠ 2) (j : ℕ) (hj : 2 ≤ j) :
     (Xchars p j).card = p ^ (j - 2) * (p - 1) ∧
       ∀ χ ∈ Xchars p j, χ.Even ∧ orderOf χ = p ^ (j - 1) ∧
         tau χ * tau χ⁻¹ = (p ^ j : ℂ) := by
-  sorry
+  have hpp := (Fact.out : p.Prime)
+  have hmem : ∀ χ, χ ∈ Xchars p j ↔ χ.IsPrimitive ∧ ∀ η ∈ Delta p j, χ (η : ZMod (p ^ j)) = 1 := by
+    intro χ; simp [Xchars]
+  set H := (Delta p (j - 1)).comap (redUnits p j)
+  have hbij := delta_reduction_bijective p (j - 1) j (by omega) (Nat.sub_le j 1)
+  have htrivH : ∀ χ : DirichletCharacter ℂ (p ^ j), (∀ h ∈ H, χ (h : ZMod (p ^ j)) = 1) ↔
+      ((∀ η ∈ Delta p j, χ (η : ZMod (p ^ j)) = 1) ∧ χ.FactorsThrough (p ^ (j - 1))) := by
+    intro χ
+    rw [DirichletCharacter.factorsThrough_iff_ker_unitsMap (pow_dvd_pow p (Nat.sub_le j 1))]
+    constructor
+    · intro h
+      refine ⟨fun η hη => h η (hbij.mapsTo hη), fun κ hκ => ?_⟩
+      rw [MonoidHom.mem_ker, Units.ext_iff, MulChar.coe_toUnitHom, Units.val_one]
+      apply h
+      show redUnits p j κ ∈ Delta p (j - 1)
+      rw [show redUnits p j κ = 1 from hκ]; exact one_mem _
+    · rintro ⟨h1, h2⟩ a ha
+      obtain ⟨η, hη, hηa⟩ := hbij.surjOn ha
+      have hκ : η⁻¹ * a ∈ (ZMod.unitsMap (pow_dvd_pow p (Nat.sub_le j 1))).ker := by
+        rw [MonoidHom.mem_ker, map_mul, map_inv]
+        change (ZMod.unitsMap _ η)⁻¹ * redUnits p j a = 1
+        rw [hηa]; exact inv_mul_cancel _
+      have h3 := h2 hκ
+      rw [MonoidHom.mem_ker, Units.ext_iff, MulChar.coe_toUnitHom, Units.val_one] at h3
+      have : a = η * (η⁻¹ * a) := by group
+      rw [this, Units.val_mul, map_mul, h1 η hη, h3, one_mul]
+  refine ⟨?_, fun χ hχ => ?_⟩
+  · -- counting
+    have hX : ((Xchars p j : Set (DirichletCharacter ℂ (p ^ j)))) =
+        {χ | ∀ η ∈ Delta p j, χ (η : ZMod (p ^ j)) = 1} \ {χ | ∀ h ∈ H, χ (h : ZMod (p ^ j)) = 1} := by
+      ext χ
+      simp only [Finset.mem_coe, hmem, Set.mem_sdiff, Set.mem_ofPred_eq, htrivH,
+        XAux.not_primitive_iff j (by omega) χ |>.symm]
+      tauto
+    have hsub : {χ : DirichletCharacter ℂ (p ^ j) | ∀ h ∈ H, χ (h : ZMod (p ^ j)) = 1} ⊆
+        {χ | ∀ η ∈ Delta p j, χ (η : ZMod (p ^ j)) = 1} := fun χ hχ => ((htrivH χ).mp hχ).1
+    rw [← Set.ncard_coe_finset, hX, Set.ncard_sdiff hsub (Set.toFinite _),
+      ← Nat.card_coe_set_eq, ← Nat.card_coe_set_eq, Set.coe_setOf, Set.coe_setOf,
+      XAux.card_trivialOn, XAux.card_trivialOn]
+    simp only [H]
+    rw [Subgroup.index_comap_of_surjective _ (f := redUnits p j)
+        (ZMod.unitsMap_surjective _), XAux.index_Delta j (by omega), XAux.index_Delta (j - 1) (by omega)]
+    rw [show j - 1 = (j - 2) + 1 by omega, pow_succ, show j - 2 + 1 - 1 = j - 2 by omega]
+    rw [Nat.mul_sub, mul_one]
+  · rw [hmem] at hχ
+    obtain ⟨hprim, htriv⟩ := hχ
+    have heven : χ (-1) = 1 := by
+      simpa using htriv _ (XAux.neg_one_mem_Delta hp j)
+    refine ⟨heven, ?_, ?_⟩
+    · have hfin : χ ^ (p ^ (j - 2 + 1)) = 1 := by
+        refine MulChar.ext fun a => ?_
+        rw [MulChar.pow_apply_coe, MulChar.one_apply_coe, ← map_pow, ← Units.val_pow_eq_pow_val,
+          show j - 2 + 1 = j - 1 by omega]
+        exact htriv _ (XAux.pow_mem_Delta j (by omega) a)
+      have hnot : ¬ χ ^ (p ^ (j - 2)) = 1 := by
+        intro h
+        apply (XAux.not_primitive_iff j (by omega) χ).mpr ?_ hprim
+        rw [DirichletCharacter.factorsThrough_iff_ker_unitsMap (pow_dvd_pow p (Nat.sub_le j 1))]
+        intro κ hκ
+        obtain ⟨b, rfl⟩ := XAux.ker_pow j hj hp κ hκ
+        rw [MonoidHom.mem_ker, Units.ext_iff, MulChar.coe_toUnitHom, Units.val_one,
+          Units.val_pow_eq_pow_val, map_pow, ← MulChar.pow_apply_coe, h, MulChar.one_apply_coe]
+      rw [orderOf_eq_prime_pow hnot hfin, show j - 2 + 1 = j - 1 by omega]
+    · unfold tau
+      rw [XAux.gauss_inv_eq_conj χ heven, Complex.mul_conj, Complex.normSq_eq_norm_sq,
+        DirichletCharacter.norm_gaussSum_stdAddChar hprim]
+      push_cast
+      rw [← Complex.ofReal_pow, Real.sq_sqrt (by positivity)]
+      push_cast; ring
 
 /-- §1, (birch): `∑_{aΔ ∈ G/Δ} S(a) χ(a) = τ(χ) L(E, χ̄, 1)/Ω` (sum over cosets written as
 `(p-1)⁻¹ ∑_{a ∈ G}`, since `S` is constant on cosets and `χ` is trivial on `Δ`, `|Δ| = p-1`). -/
