@@ -163,3 +163,34 @@ Steps (namespaces `Up4A`, `Up4B`, `Up4C`, then the assembly):
       a pair close), and `η_3/η_1, η_4/η_1` satisfy the relation of Lemma 3 with `x = η_2/η_1`;
       at most `(p−1)² (C p^{ε/2})²` tuples.
 * **D. Assembly.** `J ≤ C((p−1)R₀³ + p^{2+ε} + p²N₀²) K + p⁴ (2 log Z)⁴ (C Y^{-3/8} + C p^{-500}(1+log 2Z)^{255})`.
+
+## 7. Phase 2 plan for Lemma 3 (`lemma3_span`)
+
+The formal proof follows the manuscript's structure (classes by the direction of `(a, b)`, the
+dichotomy on `k`-fold products, the rank bound, height packing) but replaces the `p`-adic root
+`α ∈ ℚ̄_p` and the product formula by integer polynomials and resultants. No statement changes.
+
+* **Classes.** Each `z` in the set gets a triple `(a, b, d)`. A maximal subset `S` of pairwise
+  non-proportional directions `(a, b)` exists; every `z` is proportional to some `s ∈ S`, and then
+  `t' d z ≡ t d' s (q)` (with `t, t'` the first nonzero coordinate), so `ratio_rep` puts `z/s` in
+  `RB(2B)`. Hence `#set ≤ |S| · |RB(2B)|`, and `|RB(2B)| ≪ (1 + log p)²` (`card_RB_le`).
+* **Dichotomy** with `k > 2/ε`. If the map from `k`-multisets of `S` to products in `Δ` is
+  injective, `|S|^k / k! ≤ (|S| + k - 1 choose k) ≤ p - 1`. Otherwise two multisets `I ≠ J` with
+  equal products give `P = ∏_I ℓ_z ∏_J d_z − ∏_J ℓ_z ∏_I d_z ∈ ℤ[X]` (`ℓ_z = a_z + b_z X`), with
+  `P(x₀) ≡ 0 (q)`, `deg P ≤ k`, `‖P‖₁ ≤ 2^{k+1} p^{2Bk}`; `P ≠ 0` because the root multiplicity of
+  `P` at `−a_z/b_z` counts `z` in `I` and in `J` (the `ℓ_z` are pairwise non-proportional).
+* **The factor.** In the factorization of `P` in `ℤ[X]` some nonconstant irreducible factor `F` has
+  `p^m ∣ F(x₀)` with `m ≥ (j − log_p ‖P‖₁)/k`. Mignotte's bound through Mathlib's Mahler measure
+  gives `|coeff F| ≤ 2^k ‖P‖₁`.
+* **The number field.** `K = ℚ[X]/(F)`, `θ` the root, `β_z = (a_z + b_z θ)/d_z`. Heights:
+  `h(θ) ≤ log M(F_θ) ≤ log M(P) ≤ log ‖P‖₁` (Tau Ceti `primitiveMinpoly_dvd_iff`,
+  `log_mahlerMeasure_eq_mul_absLogHeight₁`), hence `h(β_z) ≪ log p`.
+* **Resultant step** (replaces the product formula). If `U ∈ ℤ[X]` has `p^m ∣ U(x₀)`, `deg U ≤ n`,
+  `|coeff U| ≤ H_U` and `p^m > ((n+1)H_U)^{deg F} ((deg F + 1)|coeff F|)^n`, then `F ∣ U` in
+  `ℚ[X]`: otherwise `Res(F, U) ≠ 0`, `Res = F A + U B` in `ℤ[X]` gives `p^m ∣ Res`, and the column
+  bound on the Sylvester determinant gives `|Res| < p^m`.
+* **Rank.** For three `β`'s, exponents in `{0..⌊cj⌋}³` collide in `Δ` (`(cj)³ > p`), and the
+  resultant step turns the collision into a multiplicative relation in `K`. So `mulRank ≤ 2`, the
+  `β_z` are nonzero and distinct (else `p ∣ d_z z` or `z ≡ z' (p)`), and `height_packing` gives
+  `|S| ≪ (1 + log p)²`.
+* **Assembly.** `#set ≤ max((k! p)^{1/k}, C(1 + log p)²) · C(1 + log p)² ≪ p^ε`.
