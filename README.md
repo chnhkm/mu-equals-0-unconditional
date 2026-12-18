@@ -43,37 +43,47 @@ The challenge was frozen at the start of Phase 2. It must not be modified:
 
 ## Phase 2 progress (`Solution.lean`)
 Proved, each axiom-clean (`#print axioms`: `propext`, `Classical.choice`, `Quot.sound`):
-`ap_eq_zero_of_dvd`, `unitRoot_spec`, `delta_reduction_bijective`,
+`ap_eq_zero_of_dvd`, `ap_eq_LFunction`, `unitRoot_spec`, `delta_reduction_bijective`,
 `generator_generates_quotient`, `spacing`, `ordinaryInterpolant_unique`,
-`signedInterpolant_unique`, `Xchars_facts`, `gap_of_ordinary`, `gap_of_signed`, `integrableOn_modSym`, `birch`, `fourier`, `height_packing`, `tame_rank_le_two`, `tail`, `lattice_count`, `lemma3_span`, `individual` (19 / 32).
+`signedInterpolant_unique`, `Xchars_facts`, `gap_of_ordinary`, `gap_of_signed`, `integrableOn_modSym`, `birch`, `fourier`, `height_packing`, `tame_rank_le_two`, `tail`, `lattice_count`, `lemma3_span`, `individual` (20 / 32).
 
-Proved from other targets (the proof is complete, but it uses targets that are still `sorry`):
-* `main_theorem`, by the descent of the final section of the manuscript. It rests exactly on
-  `afe`, `exists_denominator`, `exists_ordinaryInterpolant`, `exists_signedInterpolant`,
-  `lemma1_admissible`, `lemma1_amplify`, `line_bound` and the deferred input
-  `rankinSelberg_lower` (below). Because its proof uses the lemmas of §3–§5, `main_theorem` is
-  placed at the end of `Solution.lean`.
-* `mix` (§4, (mix)). It rests exactly on `afe`, `line_bound` and `rankinSelberg_lower`.
+**Cited inputs (not challenge targets).** The results the manuscript cites are stated in
+`Solution.lean` as separately named theorems whose proofs are `sorry`, so that every argument of
+the manuscript itself can be checked now and the citations proved later:
+* `deligne_bound`: Deligne's bound `|λ_f(n)| ≤ d(n)` for a weight-2 newform.
+* `twist_fricke`: the functional equation of the primitive twist, as the Fricke transformation
+  `(f ⊗ χ)(i/(N q² u)) = w_E χ(N) τ(χ)²/q · N q² u² · (f ⊗ χ̄)(i u)` (Iwaniec–Kowalski,
+  Prop. 14.20). Its sign and conjugation conventions were checked numerically for the curve 11a
+  and an even and an odd character modulo 7.
+* `rankinSelberg_lower`: `∑_{n ≤ x} |λ_f(n)|²/n ≥ c log x` for `x ≥ x₀`.
+
+Proved from cited inputs and challenge targets (complete proofs that use `sorry`-ed declarations):
+* `line_bound` (§2, (line)), from `deligne_bound` and Hecke's mean-square bound (Mathlib):
+  `LineB.msq_mult` gives `∑_{l ≤ x}|λ(al)|² ≪ d(a)⁴ x`, then Cauchy–Schwarz on dyadic blocks.
+* `afe` (§3, (afe)), from `twist_fricke`, by splitting the Mellin integral at `1/C`.
+* `modSymRat_cast`, from `exists_denominator`.
+* `mix` (§4, (mix)), from `twist_fricke`, `deligne_bound` and `rankinSelberg_lower`.
   The mixed moment is `MixG.mixed`; the lower bound `𝔼_χ|P_U|² ≫ log U` is `MixL.lowerL`
   (the amplifier of the manuscript); the upper bound is `MixU.upper`. See `Blueprint.md` §9.
-* `lemma2_lower` (Lemma 2), from `mix`, `spacing` and `fourier`. It rests exactly on `afe`,
-  `line_bound` and `rankinSelberg_lower`.
-* `lemma4_up4` (Lemma 4), from `line_bound` and the proved `individual`, `lemma3_span`,
-  `lattice_count`, `tame_rank_le_two`, `height_packing`. It rests exactly on `line_bound`. The proof follows the manuscript; the differences are listed in
-  `Blueprint.md` §6.
+* `lemma2_lower` (Lemma 2), from `mix`, `spacing` and `fourier`.
+* `lemma4_up4` (Lemma 4), from `deligne_bound` (through `line_bound`) and the proved
+  `individual`, `lemma3_span`, `lattice_count`, `tame_rank_le_two`, `height_packing`. The
+  differences from the written proof are listed in `Blueprint.md` §6.
+* `main_theorem`, by the descent of the final section of the manuscript. It rests exactly on
+  `deligne_bound`, `twist_fricke`, `rankinSelberg_lower`, `exists_denominator`,
+  `exists_ordinaryInterpolant`, `exists_signedInterpolant`, `lemma1_admissible` and
+  `lemma1_amplify`. It is placed at the end of `Solution.lean`.
 
-**Deferred input (not a challenge target).** `rankinSelberg_lower` in `Solution.lean` states the
-Rankin–Selberg lower bound `∑_{n ≤ x} |λ_f(n)|²/n ≥ c log x` (`x ≥ x₀`, some `c > 0`) for every
-newform of weight 2. Its proof is `sorry`, deferred by agreement; it is the only `sorry` in
-`Solution.lean` outside the challenge targets. See `MissingMath.md` C5.
+Still `sorry` among the challenge targets: the cited `exists_denominator` (modular
+parametrization, Manin–Drinfeld), `exists_ordinaryInterpolant` (Mazur–Tate–Teitelbaum) and
+`exists_signedInterpolant` (Pollack), and Lemma 1 (`lemma1_amplify`, `lemma1_admissible`), whose
+proof uses the cited estimates of Assing (Prop. A.1) and Blomer–Michel (Cor. 3.1).
 
 `scripts/SorryDeps.lean` prints, for every target, the unproved targets it rests on
 (`lake env lean scripts/SorryDeps.lean`).
 
 Latest `lake comparator`: `compare_statements` succeeds; `check_axioms` fails on `sorryAx`,
-from the 9 targets that are still `sorry` (`exists_denominator`, `modSymRat_cast`,
-`ap_eq_LFunction`, `exists_ordinaryInterpolant`, `exists_signedInterpolant`, `line_bound`,
-`lemma1_amplify`, `lemma1_admissible`, `afe`) and from `rankinSelberg_lower`.
+from the 5 targets that are still `sorry` and the three cited inputs above.
 
 `Solution.lean` has more imports than `Challenge.lean`. One of them makes the instance
 `IsDomain.of_isSimpleRing` available, and instance search inside the definition `Xchars` then finds
