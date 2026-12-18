@@ -54,7 +54,7 @@
      lemma1_amplify ◄── afe, line_bound, tail, lattice_count, Assing (ext), divisor moments
      lemma1_admissible ◄── lemma1_amplify, Blomer–Michel sieve (ext), lattice_count
         │
- §4: mix ◄── line_bound, tail, afe (dual term), Gauss sums
+ §4: mix ◄── line_bound, tail, afe (dual term), Gauss sums, Rankin–Selberg lower bound (deferred), Mertens (TC)
      lemma2_lower ◄── mix, fourier, spacing, Hölder
         │
  §5: lemma3_span ◄── tame_rank_le_two, height_packing, product formula (formally: resultants)
