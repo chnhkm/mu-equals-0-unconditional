@@ -5805,6 +5805,322 @@ lemma main_partial (p i : ℕ) [hpf : Fact p.Prime] (hi : 1 ≤ i) (w : ℝ → 
 
 end MixE
 
+
+namespace MixF
+
+variable (p : ℕ) [hpf : Fact p.Prime] (j : ℕ)
+
+lemma conj_char (χ : DirichletCharacter ℂ (p ^ j)) (m : ℕ) (hm : ¬ p ∣ m) :
+    conj (χ (m : ZMod (p ^ j))) = χ ((MixU.uN p j m)⁻¹ : (ZMod (p ^ j))ˣ) := by
+  rw [MixU.char_uN p j χ m hm]
+  have h1 : χ (MixU.uN p j m : ZMod (p ^ j)) * χ ((MixU.uN p j m)⁻¹ : (ZMod (p ^ j))ˣ) = 1 := by
+    rw [← map_mul, Units.mul_inv, map_one]
+  have h2 : ‖χ (MixU.uN p j m : ZMod (p ^ j))‖ = 1 := χ.unit_norm_eq_one _
+  have h3 : χ (MixU.uN p j m : ZMod (p ^ j)) * conj (χ (MixU.uN p j m : ZMod (p ^ j))) = 1 := by
+    rw [Complex.mul_conj, Complex.normSq_eq_norm_sq, h2]; simp
+  have hne : χ (MixU.uN p j m : ZMod (p ^ j)) ≠ 0 := by
+    intro h; rw [h] at h2; simp at h2
+  exact mul_left_cancel₀ hne (h3.trans h1.symm)
+
+/-- the character sum of a pair -/
+lemma pair_char_bound (hp : p ≠ 2) (hj : 2 ≤ j) (l n : ℕ) (hl : ¬ p ∣ l) (hn : ¬ p ∣ n) :
+    ‖∑ χ ∈ Xchars p j, χ (l : ZMod (p ^ j)) * conj (χ (n : ZMod (p ^ j)))‖ ≤
+      (p : ℝ) ^ (j - 1) * MixE.ind p j l n + (p : ℝ) ^ (j - 2) * MixE.ind p (j - 1) l n := by
+  have e : ∀ χ ∈ Xchars p j, χ (l : ZMod (p ^ j)) * conj (χ (n : ZMod (p ^ j))) =
+      χ ((MixU.uN p j l * (MixU.uN p j n)⁻¹ : (ZMod (p ^ j))ˣ) : ZMod (p ^ j)) := by
+    intro χ _
+    rw [conj_char p j χ n hn, MixU.char_uN p j χ l hl, Units.val_mul, map_mul]
+  rw [Finset.sum_congr rfl e, FourierAux.sum_Xchars hp j hj]
+  refine (norm_sub_le _ _).trans (add_le_add ?_ ?_)
+  · split_ifs with h
+    · have := MixU.cond_Delta p j l n hl hn h
+      simp only [MixE.ind, if_pos this, mul_one, norm_pow, Complex.norm_natCast]; rfl
+    · simp only [norm_zero]
+      exact mul_nonneg (by positivity) (MixE.ind_nonneg _ _ _ _)
+  · split_ifs with h
+    · have := MixU.cond_Hj p j l n hl hn h
+      simp only [MixE.ind, if_pos this, mul_one, norm_pow, Complex.norm_natCast]; rfl
+    · simp only [norm_zero]
+      exact mul_nonneg (by positivity) (MixE.ind_nonneg _ _ _ _)
+
+end MixF
+
+namespace MixF
+
+variable {M : ℕ} [NeZero M] (F : Newform M 2)
+
+/-- **term A**: the main term of `afe` against `P_U`, minus the mean square -/
+lemma termA (p j : ℕ) [hpf : Fact p.Prime] (hp : p ≠ 2) (hj : 2 ≤ j) (w : ℝ → ℝ) (hw : IsCutoff w)
+    (U C K₁ Bj Bj1 : ℝ) (hU : 2 ≤ U) (hC : 0 < C) (hK₁pos : 0 < K₁)
+    (hK₁ : ∀ l : ℕ, 1 ≤ l → ‖lam F l‖ / Real.sqrt l ≤ K₁ * (l : ℝ) ^ (-(3 / 8 : ℝ)))
+    (hB : ∀ i ∈ ({j, j - 1} : Finset ℕ), ∀ N : ℕ,
+      ∑ l ∈ (Finset.range N).filter (fun l => ¬ p ∣ l),
+        ‖coeffF F l / l * (Real.exp (-(2 * Real.pi * l / C)) : ℂ) -
+          (if l ∈ idx p U then lam F l / Real.sqrt l * (w (l / U) : ℂ) else 0)‖ *
+        ∑ n ∈ idx p U, ‖lam F n / Real.sqrt n * (w (n / U) : ℂ)‖ * MixE.ind p i l n ≤
+        if i = j then Bj else Bj1) :
+    ‖(∑ χ ∈ Xchars p j, Asum F χ C * conj (PU F w p χ U)) / (Xchars p j).card -
+        ((∑ χ ∈ Xchars p j, ‖PU F w p χ U‖ ^ 2) / (Xchars p j).card : ℝ)‖ ≤
+      p / (p - 1) * Bj + 1 / (p - 1) * Bj1 := by
+  have hpp := hpf.out
+  haveI : NeZero (p ^ j) := ⟨pow_ne_zero _ hpp.ne_zero⟩
+  have hU0 : 0 < U := by linarith
+  set β : ℕ → ℂ := fun l => coeffF F l / l * (Real.exp (-(2 * Real.pi * l / C)) : ℂ)
+  set c : ℕ → ℂ := fun n => lam F n / Real.sqrt n * (w (n / U) : ℂ)
+  set c' : ℕ → ℂ := fun l => if l ∈ idx p U then c l else 0
+  set d : ℕ → ℂ := fun l => β l - c' l
+  set X := Xchars p j
+  -- the two expansions
+  have hA : ∀ χ : DirichletCharacter ℂ (p ^ j), Asum F χ C = ∑' l, β l * χ l := by
+    intro χ
+    unfold Asum
+    congr 1; funext l
+    simp only [β]
+    rw [show -2 * Real.pi * l / C = -(2 * Real.pi * l / C) by ring]
+    ring
+  have hP : ∀ χ : DirichletCharacter ℂ (p ^ j), PU F w p χ U = ∑' l, c' l * χ l := by
+    intro χ
+    rw [tsum_eq_sum (s := idx p U) (fun l hl => by simp only [c', if_neg hl, zero_mul])]
+    unfold PU
+    refine Finset.sum_congr rfl fun l hl => ?_
+    simp only [c', if_pos hl, c]
+  -- summability
+  set r := Real.exp (-(2 * Real.pi / C))
+  have hr0 : 0 ≤ r := (Real.exp_pos _).le
+  have hr1 : r < 1 := by
+    have : 0 < 2 * Real.pi / C := by have := Real.pi_pos; positivity
+    exact Real.exp_lt_one_iff.mpr (by linarith)
+  have hβb : ∀ l, ‖β l‖ ≤ K₁ * r ^ l := by
+    intro l
+    rcases Nat.eq_zero_or_pos l with rfl | hl
+    · simp [β]; positivity
+    simp only [β]
+    rw [MixE.coeff_div_eq F l hl, norm_mul, norm_div, Complex.norm_real, Real.norm_eq_abs,
+      abs_of_nonneg (Real.sqrt_nonneg _), Complex.norm_real, Real.norm_eq_abs,
+      abs_of_pos (Real.exp_pos _)]
+    have h1 := hK₁ l hl
+    have h2 : (l : ℝ) ^ (-(3 / 8 : ℝ)) ≤ 1 :=
+      Real.rpow_le_one_of_one_le_of_nonpos (by exact_mod_cast hl) (by norm_num)
+    have h3 : Real.exp (-(2 * Real.pi * l / C)) = r ^ l := by
+      simp only [r]; rw [← Real.exp_nat_mul]; ring_nf
+    rw [h3]
+    have : ‖lam F l‖ / Real.sqrt l ≤ K₁ := h1.trans (by nlinarith)
+    exact mul_le_mul_of_nonneg_right this (pow_nonneg hr0 l)
+  have hsβ : Summable (fun l => ‖β l‖) :=
+    Summable.of_nonneg_of_le (fun _ => norm_nonneg _) hβb
+      ((summable_geometric_of_lt_one hr0 hr1).mul_left K₁)
+  have hsc' : Summable (fun l => ‖c' l‖) :=
+    summable_of_ne_finset_zero (s := idx p U) (fun l hl => by simp only [c', if_neg hl, norm_zero])
+  have hsd : Summable (fun l => ‖d l‖) :=
+    Summable.of_nonneg_of_le (fun _ => norm_nonneg _) (fun l => norm_sub_le _ _) (hsβ.add hsc')
+  have hχ1 : ∀ (χ : DirichletCharacter ℂ (p ^ j)) (l : ℕ), ‖χ (l : ZMod (p ^ j))‖ ≤ 1 :=
+    fun χ l => DirichletCharacter.norm_le_one χ _
+  -- the difference as a single series
+  set G : ℕ → ℂ := fun l => ∑ χ ∈ X, χ (l : ZMod (p ^ j)) * conj (PU F w p χ U)
+  have hdiff : ∑ χ ∈ X, Asum F χ C * conj (PU F w p χ U) -
+      ∑ χ ∈ X, ((‖PU F w p χ U‖ ^ 2 : ℝ) : ℂ) = ∑' l, d l * G l := by
+    have hsq : ∀ χ : DirichletCharacter ℂ (p ^ j),
+        ((‖PU F w p χ U‖ ^ 2 : ℝ) : ℂ) = PU F w p χ U * conj (PU F w p χ U) := fun χ => by
+      rw [Complex.mul_conj, Complex.normSq_eq_norm_sq]
+    simp_rw [hsq]
+    rw [← Finset.sum_sub_distrib]
+    have hterm : ∀ χ ∈ X, Asum F χ C * conj (PU F w p χ U) - PU F w p χ U * conj (PU F w p χ U) =
+        ∑' l, d l * (χ (l : ZMod (p ^ j)) * conj (PU F w p χ U)) := by
+      intro χ _
+      rw [← sub_mul, hA χ]
+      conv_lhs => rw [hP χ]
+      have hs1 : Summable (fun l => β l * χ (l : ZMod (p ^ j))) :=
+        Summable.of_norm_bounded hsβ (fun l => by
+          rw [norm_mul]; exact mul_le_of_le_one_right (norm_nonneg _) (hχ1 χ l))
+      have hs2 : Summable (fun l => c' l * χ (l : ZMod (p ^ j))) :=
+        Summable.of_norm_bounded hsc' (fun l => by
+          rw [norm_mul]; exact mul_le_of_le_one_right (norm_nonneg _) (hχ1 χ l))
+      rw [← hs1.tsum_sub hs2, ← tsum_mul_right]
+      refine tsum_congr fun l => ?_
+      simp only [d]; rw [← hP χ]; ring
+    rw [Finset.sum_congr rfl hterm]
+    rw [← Summable.tsum_finsetSum]
+    · refine tsum_congr fun l => ?_
+      simp only [G, Finset.mul_sum]
+    · intro χ _
+      refine Summable.of_norm_bounded (hsd.mul_right (∑ n ∈ idx p U, ‖c n‖)) (fun l => ?_)
+      rw [norm_mul, norm_mul]
+      refine mul_le_mul_of_nonneg_left ?_ (norm_nonneg _)
+      refine (mul_le_of_le_one_left (norm_nonneg _) (hχ1 χ l)).trans ?_
+      rw [Complex.norm_conj]
+      unfold PU
+      refine (norm_sum_le _ _).trans (Finset.sum_le_sum fun n _ => ?_)
+      rw [norm_mul]; exact mul_le_of_le_one_right (norm_nonneg _) (hχ1 χ n)
+  -- the bound for `G`
+  have hG0 : ∀ l, p ∣ l → G l = 0 := by
+    intro l hl
+    refine Finset.sum_eq_zero fun χ _ => ?_
+    have : ¬ IsUnit (l : ZMod (p ^ j)) := by
+      rw [ZMod.isUnit_iff_coprime]
+      intro hc
+      have := Nat.Coprime.coprime_dvd_right (dvd_pow_self p (by omega)) hc
+      exact (Nat.Prime.coprime_iff_not_dvd hpp).mp this.symm hl
+    rw [MulChar.map_nonunit χ this, zero_mul]
+  have hGb : ∀ l, ¬ p ∣ l → ‖G l‖ ≤ ∑ n ∈ idx p U, ‖c n‖ *
+      ((p : ℝ) ^ (j - 1) * MixE.ind p j l n + (p : ℝ) ^ (j - 2) * MixE.ind p (j - 1) l n) := by
+    intro l hl
+    have e : G l = ∑ n ∈ idx p U, conj (c n) *
+        ∑ χ ∈ X, χ (l : ZMod (p ^ j)) * conj (χ (n : ZMod (p ^ j))) := by
+      simp only [G, PU, map_sum, map_mul, Finset.mul_sum]
+      rw [Finset.sum_comm]
+      refine Finset.sum_congr rfl fun n _ => Finset.sum_congr rfl fun χ _ => ?_
+      simp only [c, map_mul]; ring
+    rw [e]
+    refine (norm_sum_le _ _).trans (Finset.sum_le_sum fun n hn => ?_)
+    rw [norm_mul, Complex.norm_conj]
+    refine mul_le_mul_of_nonneg_left ?_ (norm_nonneg _)
+    exact pair_char_bound p j hp hj l n hl (Finset.mem_filter.mp hn).2
+  set Gmax := ∑ χ ∈ X, ∑ n ∈ idx p U, ‖c n‖
+  have hGmax : ∀ l, ‖G l‖ ≤ Gmax := by
+    intro l
+    refine (norm_sum_le _ _).trans (Finset.sum_le_sum fun χ _ => ?_)
+    rw [norm_mul, Complex.norm_conj]
+    refine (mul_le_of_le_one_left (norm_nonneg _) (hχ1 χ l)).trans ?_
+    unfold PU
+    refine (norm_sum_le _ _).trans (Finset.sum_le_sum fun n _ => ?_)
+    rw [norm_mul]; exact mul_le_of_le_one_right (norm_nonneg _) (hχ1 χ n)
+  have hsum : Summable (fun l => ‖d l * G l‖) :=
+    Summable.of_nonneg_of_le (fun _ => norm_nonneg _) (fun l => by
+      rw [norm_mul]; exact mul_le_mul_of_nonneg_left (hGmax l) (norm_nonneg _))
+      (hsd.mul_right Gmax)
+  have htot : ‖∑' l, d l * G l‖ ≤ (p : ℝ) ^ (j - 1) * Bj + (p : ℝ) ^ (j - 2) * Bj1 := by
+    refine (norm_tsum_le_tsum_norm hsum).trans ?_
+    refine Real.tsum_le_of_sum_range_le (fun _ => norm_nonneg _) fun N => ?_
+    have hBj := hB j (by simp) N
+    have hBj1 := hB (j - 1) (by simp) N
+    rw [if_pos rfl] at hBj
+    rw [if_neg (by omega)] at hBj1
+    rw [← Finset.sum_filter_add_sum_filter_not (Finset.range N) (fun l => p ∣ l)]
+    rw [Finset.sum_eq_zero fun l hl => by rw [hG0 l (Finset.mem_filter.mp hl).2, mul_zero, norm_zero],
+      zero_add]
+    calc ∑ l ∈ (Finset.range N).filter (fun l => ¬ p ∣ l), ‖d l * G l‖
+        ≤ ∑ l ∈ (Finset.range N).filter (fun l => ¬ p ∣ l), ‖d l‖ * ∑ n ∈ idx p U, ‖c n‖ *
+          ((p : ℝ) ^ (j - 1) * MixE.ind p j l n + (p : ℝ) ^ (j - 2) * MixE.ind p (j - 1) l n) := by
+          refine Finset.sum_le_sum fun l hl => ?_
+          rw [norm_mul]
+          exact mul_le_mul_of_nonneg_left (hGb l (Finset.mem_filter.mp hl).2) (norm_nonneg _)
+      _ = (p : ℝ) ^ (j - 1) * ∑ l ∈ (Finset.range N).filter (fun l => ¬ p ∣ l), ‖d l‖ *
+            ∑ n ∈ idx p U, ‖c n‖ * MixE.ind p j l n +
+          (p : ℝ) ^ (j - 2) * ∑ l ∈ (Finset.range N).filter (fun l => ¬ p ∣ l), ‖d l‖ *
+            ∑ n ∈ idx p U, ‖c n‖ * MixE.ind p (j - 1) l n := by
+          simp only [Finset.mul_sum, ← Finset.sum_add_distrib]
+          refine Finset.sum_congr rfl fun l _ => Finset.sum_congr rfl fun n _ => by ring
+      _ ≤ _ := by
+          have h1 : (0 : ℝ) ≤ (p : ℝ) ^ (j - 1) := by positivity
+          have h2 : (0 : ℝ) ≤ (p : ℝ) ^ (j - 2) := by positivity
+          exact add_le_add (mul_le_mul_of_nonneg_left hBj h1) (mul_le_mul_of_nonneg_left hBj1 h2)
+  -- divide by `|𝒳|`
+  have hcard : ((X.card : ℕ) : ℝ) = (p : ℝ) ^ (j - 2) * (p - 1) := by
+    rw [(Xchars_facts p hp j hj).1]; push_cast [Nat.cast_sub hpp.one_le]; ring
+  have hX0 : (0 : ℝ) < (p : ℝ) ^ (j - 2) * (p - 1) := by
+    have : (1 : ℝ) < p := by exact_mod_cast hpp.one_lt
+    have : (0 : ℝ) < p - 1 := by linarith
+    positivity
+  have e2 : (∑ χ ∈ X, Asum F χ C * conj (PU F w p χ U)) / X.card -
+      (((∑ χ ∈ X, ‖PU F w p χ U‖ ^ 2) / X.card : ℝ) : ℂ) = (∑' l, d l * G l) / X.card := by
+    rw [← hdiff]; push_cast; ring
+  rw [e2, norm_div, Complex.norm_natCast, hcard, div_le_iff₀ hX0]
+  refine htot.trans (le_of_eq ?_)
+  have hpow : (p : ℝ) ^ (j - 1) = p * (p : ℝ) ^ (j - 2) := by rw [← pow_succ']; congr 1; omega
+  have hp1 : (p : ℝ) - 1 ≠ 0 := by
+    have : (1 : ℝ) < p := by exact_mod_cast hpp.one_lt
+    linarith
+  rw [hpow]; field_simp
+
+end MixF
+
+namespace MixF
+
+variable {M : ℕ} [NeZero M] (F : Newform M 2)
+
+/-- `Σ_{l ≥ 1} l^{-3/8} e^{-2πl/X}`, partial sums -/
+lemma dual_series (X : ℝ) (hX : 0 < X) (T₁ N : ℕ) (f : ℕ → ℝ) (hf0 : ∀ l, 0 ≤ f l)
+    (hf : ∀ l, f l ≤ (if l = 0 then 0 else (l : ℝ) ^ (-(3 / 8 : ℝ)) * Real.exp (-(2 * Real.pi / X) * l))) :
+    ∑ l ∈ Finset.range N, f l ≤
+      (T₁ : ℝ) ^ (1 - 3 / 8 : ℝ) / (1 - 3 / 8) + Real.exp (-(2 * Real.pi / X) * T₁) *
+        (1 + 1 / (2 * Real.pi / X)) := by
+  have hpi := Real.pi_pos
+  rw [← Finset.sum_filter_add_sum_filter_not (Finset.range N) (fun l => l ≤ T₁)]
+  refine add_le_add ?_ ?_
+  · calc ∑ l ∈ (Finset.range N).filter (fun l => l ≤ T₁), f l
+        ≤ ∑ l ∈ Finset.Icc 1 T₁, (l : ℝ) ^ (-(3 / 8 : ℝ)) := by
+          rw [← Finset.sum_filter_add_sum_filter_not ((Finset.range N).filter (fun l => l ≤ T₁))
+            (fun l => l = 0)]
+          rw [Finset.sum_eq_zero fun l hl => by
+            have h0 := (Finset.mem_filter.mp hl).2
+            have := hf l; rw [if_pos h0] at this; linarith [hf0 l], zero_add]
+          refine (Finset.sum_le_sum fun l hl => ?_).trans (Finset.sum_le_sum_of_subset_of_nonneg ?_
+            fun _ _ _ => by positivity)
+          · have h0 := (Finset.mem_filter.mp hl).2
+            refine (hf l).trans ?_
+            rw [if_neg h0]
+            exact mul_le_of_le_one_right (by positivity) (Real.exp_le_one_iff.mpr (by
+              have : 0 ≤ 2 * Real.pi / X * l := by positivity
+              linarith))
+          · intro l hl
+            obtain ⟨hl1, h0⟩ := Finset.mem_filter.mp hl
+            obtain ⟨-, hlT⟩ := Finset.mem_filter.mp hl1
+            exact Finset.mem_Icc.mpr ⟨Nat.one_le_iff_ne_zero.mpr h0, hlT⟩
+      _ ≤ _ := MixE.sum_rpow_neg_le (3 / 8) (by norm_num) (by norm_num) T₁
+  · calc ∑ l ∈ (Finset.range N).filter (fun l => ¬ l ≤ T₁), f l
+        ≤ ∑ l ∈ (Finset.range N).filter (fun l => T₁ < l), Real.exp (-(2 * Real.pi / X) * l) := by
+          rw [show (Finset.range N).filter (fun l => ¬ l ≤ T₁) =
+            (Finset.range N).filter (fun l => T₁ < l) by
+              ext l; simp only [Finset.mem_filter, not_le]]
+          refine Finset.sum_le_sum fun l hl => ?_
+          have hl1 : 1 ≤ l := by have := (Finset.mem_filter.mp hl).2; omega
+          refine (hf l).trans ?_
+          rw [if_neg (by omega)]
+          exact mul_le_of_le_one_left (Real.exp_pos _).le
+            (Real.rpow_le_one_of_one_le_of_nonpos (by exact_mod_cast hl1) (by norm_num))
+      _ ≤ _ := MixE.geom_tail (2 * Real.pi / X) (by positivity) T₁ N
+
+end MixF
+
+namespace MixF
+
+variable {M : ℕ} [NeZero M] (F : Newform M 2)
+
+/-- the character sum in the dual term -/
+lemma dual_char (p j : ℕ) [hpf : Fact p.Prime] (hp : p ≠ 2) (hj : 2 ≤ j) (hpM : ¬ p ∣ M) (l n : ℕ) :
+    ‖∑ χ ∈ Xchars p j, χ (M : ZMod (p ^ j)) * tau χ ^ 2 * (χ⁻¹ (l : ZMod (p ^ j)) *
+      conj (χ (n : ZMod (p ^ j))))‖ ≤
+      2 * (p - 1) * (p : ℝ) ^ (j - 1) * (p : ℝ) ^ (j - j / 2) := by
+  have hpp := hpf.out
+  haveI : NeZero (p ^ j) := ⟨pow_ne_zero _ hpp.ne_zero⟩
+  have hnu : ∀ k : ℕ, p ∣ k → ¬ IsUnit (k : ZMod (p ^ j)) := by
+    intro k hk hu
+    rw [ZMod.isUnit_iff_coprime] at hu
+    have := Nat.Coprime.coprime_dvd_right (dvd_pow_self p (by omega)) hu
+    exact (Nat.Prime.coprime_iff_not_dvd hpp).mp this.symm hk
+  have hpos : (0 : ℝ) ≤ 2 * (p - 1) * (p : ℝ) ^ (j - 1) * (p : ℝ) ^ (j - j / 2) := by
+    have : (1 : ℝ) ≤ p := by exact_mod_cast hpp.one_lt.le
+    have : (0 : ℝ) ≤ p - 1 := by linarith
+    positivity
+  by_cases hl : p ∣ l
+  · rw [Finset.sum_eq_zero fun χ _ => by rw [MulChar.map_nonunit _ (hnu l hl), zero_mul, mul_zero]]
+    simpa using hpos
+  by_cases hn : p ∣ n
+  · rw [Finset.sum_eq_zero fun χ _ => by rw [MulChar.map_nonunit _ (hnu n hn), map_zero, mul_zero,
+      mul_zero]]
+    simpa using hpos
+  set v := MixU.uN p j M * (MixU.uN p j l)⁻¹ * (MixU.uN p j n)⁻¹
+  have e : ∀ χ ∈ Xchars p j, χ (M : ZMod (p ^ j)) * tau χ ^ 2 * (χ⁻¹ (l : ZMod (p ^ j)) *
+      conj (χ (n : ZMod (p ^ j)))) = χ (v : ZMod (p ^ j)) * tau χ ^ 2 := by
+    intro χ _
+    rw [← MulChar.star_apply', RCLike.star_def, conj_char p j χ l hl, conj_char p j χ n hn,
+      MixU.char_uN p j χ M hpM]
+    simp only [v, Units.val_mul, map_mul]; ring
+  rw [Finset.sum_congr rfl e]
+  exact MixM.gauss_avg p hp j hj v
+
+end MixF
+
 end MixSec
 
 /-- §4, (mix): `𝔼_χ |P_U|² ≍ log U` and `𝔼_χ L(E,χ,1) \overline{P_U(χ)} = 𝔼_χ |P_U|² + O(1)`,
