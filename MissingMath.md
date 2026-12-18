@@ -79,6 +79,10 @@ libraries already provide, and a proposed construction or proof strategy. I veri
 - Proposal: prove `IsNewformOf → ∀ ℓ ∤ M, a_ℓ(F) = a_ℓ(E)` using multiplicity one plus Chebotarev-free arguments. If that fails, weaken to "almost all primes" and absorb the rest into constants (finitely many primes only change constants).
 
 **C5. Rankin–Selberg asymptotic** `Σ_{n≤x}|λ_f(n)|² ≍ x` (`line_bound`, `mix`).
+- Status: the lower bound needed by `mix` is isolated in `Solution.lean` as
+  `rankinSelberg_lower : ∃ c > 0, ∃ x₀, ∀ x ≥ x₀, c log x ≤ Σ_{n ≤ x} |λ_f(n)|²/n`, for every
+  newform of weight 2. Its proof is `sorry`, deferred by agreement. It is the only analytic input
+  of (mix) besides `afe` and `line_bound`.
 - Available: ML upper bound `Σ_{n<M}|a_n|² ≤ CM²` (`exists_sum_range_norm_sq_qExpansion_coeff_le`); TC residue identity (`tendsto_sub_one_mul_setIntegral_norm_sq_mul_im`).
 - Missing: lower bound and asymptotic.
 - Proposal: for the lower bound, use the Hasse lower bound on `|a_p|` on a positive-density set of primes. Alternatively, use a Tauberian argument on the Rankin–Selberg Dirichlet series with the TC residue.

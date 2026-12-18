@@ -49,22 +49,40 @@ Proved, each axiom-clean (`#print axioms`: `propext`, `Classical.choice`, `Quot.
 
 Proved from other targets (the proof is complete, but it uses targets that are still `sorry`):
 * `main_theorem`, by the descent of the final section of the manuscript. It rests exactly on
-  `exists_denominator`, `exists_ordinaryInterpolant`, `exists_signedInterpolant`,
-  `lemma1_admissible`, `lemma1_amplify`, `line_bound` and `mix`. Because its proof
-  uses the lemmas of §3–§5, `main_theorem` is placed at the end of `Solution.lean`.
-* `lemma2_lower` (Lemma 2), from `mix`, `spacing` and `fourier`. It rests exactly on `mix`.
+  `afe`, `exists_denominator`, `exists_ordinaryInterpolant`, `exists_signedInterpolant`,
+  `lemma1_admissible`, `lemma1_amplify`, `line_bound` and the deferred input
+  `rankinSelberg_lower` (below). Because its proof uses the lemmas of §3–§5, `main_theorem` is
+  placed at the end of `Solution.lean`.
+* `mix` (§4, (mix)). It rests exactly on `afe`, `line_bound` and `rankinSelberg_lower`.
+  The mixed moment is `MixG.mixed`; the lower bound `𝔼_χ|P_U|² ≫ log U` is `MixL.lowerL`
+  (the amplifier of the manuscript); the upper bound is `MixU.upper`. See `Blueprint.md` §9.
+* `lemma2_lower` (Lemma 2), from `mix`, `spacing` and `fourier`. It rests exactly on `afe`,
+  `line_bound` and `rankinSelberg_lower`.
 * `lemma4_up4` (Lemma 4), from `line_bound` and the proved `individual`, `lemma3_span`,
   `lattice_count`, `tame_rank_le_two`, `height_packing`. It rests exactly on `line_bound`. The proof follows the manuscript; the differences are listed in
   `Blueprint.md` §6.
 
+**Deferred input (not a challenge target).** `rankinSelberg_lower` in `Solution.lean` states the
+Rankin–Selberg lower bound `∑_{n ≤ x} |λ_f(n)|²/n ≥ c log x` (`x ≥ x₀`, some `c > 0`) for every
+newform of weight 2. Its proof is `sorry`, deferred by agreement; it is the only `sorry` in
+`Solution.lean` outside the challenge targets. See `MissingMath.md` C5.
+
 `scripts/SorryDeps.lean` prints, for every target, the unproved targets it rests on
 (`lake env lean scripts/SorryDeps.lean`).
 
-Latest `lake comparator`: `compare_statements` succeeds; `check_axioms` fails on `sorryAx`
-from the 13 remaining targets.
+Latest `lake comparator`: `compare_statements` succeeds; `check_axioms` fails on `sorryAx`,
+from the 9 targets that are still `sorry` (`exists_denominator`, `modSymRat_cast`,
+`ap_eq_LFunction`, `exists_ordinaryInterpolant`, `exists_signedInterpolant`, `line_bound`,
+`lemma1_amplify`, `lemma1_admissible`, `afe`) and from `rankinSelberg_lower`.
 
 `Solution.lean` has more imports than `Challenge.lean`. One of them makes the instance
 `IsDomain.of_isSimpleRing` available, and instance search inside the definition `Xchars` then finds
 it, so the auxiliary proof `Xchars._proof_1` no longer matched the challenge. `Solution.lean` erases
 that instance for the definition `Xchars` alone (`attribute [-instance] IsDomain.of_isSimpleRing in`);
 the definition's text is unchanged.
+
+`Solution.lean` also imports `TauCeti.NumberTheory.ModularForms.Newforms.FullEigenform` (Hecke
+multiplicativity and the prime-power recurrence at every prime) and
+`TauCeti.NumberTheory.Mertens.Basic` (Mertens' second theorem), both used by the amplifier in
+(mix). The first brings Mathlib's representation-theory `Rep` into scope, so the auxiliary
+predicate `RankAux.Rep` is now written with its namespace outside `RankAux`; no statement changed.

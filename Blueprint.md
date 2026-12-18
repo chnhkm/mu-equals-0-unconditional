@@ -224,23 +224,43 @@ Mathlib's `CuspFormClass.exists_sum_range_norm_sq_qExpansion_coeff_le_of_mem_str
   frequencies are below `4Z < q`), and discrete Parseval bounds each term. The average over `a` is
   taken over residues directly; no passage to `∫ dt` is needed.
 
-## 9. (mix): plan and status
+## 9. (mix): proof
 
-* **(U) upper bound — proved** (`MixU.upper`): for weights of modulus `≤ 1` on indices in
-  `[V₁, V₂]` with `V₂⁸ ≤ p^{j-1}`, `𝔼_χ|Σ λ(n)n^{-1/2}ω_n χ(n)|² ≪ 1 + log(V₂/V₁)`. Orthogonality
+`mix` is proved in `Solution.lean` from `afe`, `line_bound` and the deferred Rankin–Selberg input
+`rankinSelberg_lower`. It has three parts.
+
+* **(U) upper bound** (`MixU.upper`): for weights of modulus `≤ 1` on indices in `[V₁, V₂]`
+  with `V₂⁸ ≤ p^{j-1}`, `𝔼_χ|Σ λ(n)n^{-1/2}ω_n χ(n)|² ≪ 1 + log(V₂/V₁)`. Orthogonality
   (`FourierAux.sum_Xchars`), grouping of pairs by the reduced ratio, `line_bound` on each line and
-  `tail` (with `L = 1`) over the ratios.
-* **(M) mixed moment — in progress.** `afe` at `C = q^{3/2}`. Dual term: the Kloosterman bound
-  `|K(c; p^j)| ≤ 2 p^{⌈j/2⌉}` (stationary phase by `x ↦ x(1 + p^{⌈j/2⌉} z)`) gives
-  `|𝔼_χ χ(u) τ(χ)²/q| ≤ 2p/Q`. Main term minus `P_U`, split by the index `l`: `l ≤ U/2` costs
-  `O(U/C · log U)` by the pair sums; `U/2 < l ≤ Y₀` costs `O(1)` by the pair sums with
-  `log(H'/H) ≤ log 2ab` and `tail`; `l > Y₀` costs `o(1)` by summing over the `p - 1` residue
-  classes with the pointwise bound `|λ(l)|² ≤ C d(l)⁴` (from `line_bound` with `a = b = l`). This
-  replaces the manuscript's rectangle counting by residue classes; no lattice count is needed.
-* **(L) lower bound — planned.** The amplifier `∏_{ℓ ≤ L}(1 - λ(ℓ)χ(ℓ)/√ℓ + ε_ℓ χ(ℓ)²/ℓ)` as a
-  Dirichlet inverse (Tau Ceti's Hecke relations and multiplicativity through `toEigenform`). The
-  diagonal lower bound uses `Σ_{n≤x}|λ(n)|²/n ≫ log x` (Rankin–Selberg) and
-  `Σ_{r | P^∞}|λ(r)|²/r ≤ ∏_{ℓ ≤ L}(1 + K/ℓ) ≪ (log 2L)^K` (`line_bound` and Tau Ceti's Mertens);
-  any polylogarithmic loss beats the off-diagonal `L^{-1/4}` from `tail`, so the sharp Ramanujan
-  constant of the manuscript is not needed. The Rankin–Selberg lower bound will be a separately
-  named lemma, to be proved later (not a challenge target).
+  `tail` (with `L = 1`) over the ratios. With `V₁ = 1`, `V₂ = U` this is `𝔼_χ|P_U|² ≪ log U`.
+* **(M) mixed moment** (`MixG.mixed`): `afe` at `C = q^{3/2}`.
+  - Dual term (`MixF.termB`): the Kloosterman bound `|K(c; p^j)| ≤ 2 p^{⌈j/2⌉}` (stationary
+    phase by `x ↦ x(1 + p^{⌈j/2⌉} z)`) gives `|𝔼_χ χ(u) τ(χ)²/q| ≤ 2p/Q`; the dual series is
+    summed with the pointwise bound `|λ(l)| ≪ l^{1/8}` (from `line_bound` with `a = b = l` and the
+    divisor bound) up to `T₁ ≈ X log X`, `X = N q^{1/2}`, and by its exponential decay beyond.
+  - Main term minus `P_U` (`MixF.termA`, `MixE.main_partial`): `l ≤ U/2` costs `O(U/C · log U)`
+    by the pair sums; `U/2 < l ≤ Y₀` costs `O(1)` by the pair sums and `tail`; `l > Y₀` costs
+    `o(1)` by summing over the `p - 1` residue classes with the pointwise bound. This replaces
+    the manuscript's rectangle counting by residue classes; no lattice count is needed.
+  - The asymptotics (`MixG.t1`–`t5`, `tB`, `ev_scale`) use only `log q ≥ c₁ p^s`, `β < s`:
+    `p`, `U`, `log q` and every fixed constant are at most `q^{1/200}` for large `p`.
+* **(L) lower bound** (`MixL.lowerL`), the amplifier of the manuscript.
+  - `Amp.amp S = ∏_{ℓ ∈ S} (1 - λ(ℓ)X_ℓ + ψ(ℓ)X_ℓ²)` as an arithmetic function, with `ψ` the
+    nebentypus of the newform (`dirichletLift`). `Amp.amp_mul_lam`: `amp_S * λ = λ · 1_{(n,S)=1}`,
+    from Tau Ceti's multiplicativity and prime-power recurrence at every prime (bad primes
+    included). The manuscript writes `1_{ℓ ∤ N}` for `ψ(ℓ)`; the formal amplifier uses `ψ(ℓ)`,
+    which is correct for any nebentypus and needs no argument that `ψ` is trivial.
+  - `MixL.amp_identity`: `A(χ)P_U(χ) = P°(χ) + R(χ)` with `P°` the sum over `m ≤ U/2` coprime to
+    the primes `≤ L` and `p`, and `R` a combination of the shifted sums over `U/(2d) < n ≤ U`.
+  - `𝔼|P°|² ≤ 2B²𝔼|P_U|² + 2𝔼|R|²` (`B = Σ_d |a_d| d^{-1/2}`), and `𝔼|R|² = O_L(1)` by (U) on
+    `[U/(2d), U]`.
+  - `MixL.ms_lower`: `𝔼|P°|² ≥` diagonal `-` off-diagonal; the off-diagonal pairs have reduced
+    ratios with `ab > L` (`MixL.pair_bound_L`), so `tail` with this `L` bounds them by
+    `O(L^{-1/4} log U)`.
+  - Diagonal: `MixL.factor_all` removes the primes `≤ L` and `p` at the cost of
+    `∏ (1 + K₂/ℓ) ≤ 2 (2 log L)^{K₂}` (`MixL.local_bound` from `|λ(n)| ≪ d(n)²`, and Tau Ceti's
+    `sum_primesLE_one_div_le_log_log_add_log_two`). Then `rankinSelberg_lower` gives
+    `≫ (log L)^{-K₂} log U`.
+  - `L` is fixed so that `(log L)^{K₂}` loses to `L^{1/4}` (`isLittleO_log_rpow_rpow_atTop`),
+    and `p` is then taken large. The manuscript's sharper constant `(log 2L)^{-4}` (from
+    `|λ(ℓ)| ≤ 2`) is not needed.
