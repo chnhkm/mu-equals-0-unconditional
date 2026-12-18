@@ -223,3 +223,24 @@ Mathlib's `CuspFormClass.exists_sum_range_norm_sq_qExpansion_coeff_le_of_mem_str
   frequencies in `(2^{l-1}Y, 2^{l+2}Y)`, terms three apart are orthogonal modulo `q` (all
   frequencies are below `4Z < q`), and discrete Parseval bounds each term. The average over `a` is
   taken over residues directly; no passage to `∫ dt` is needed.
+
+## 9. (mix): plan and status
+
+* **(U) upper bound — proved** (`MixU.upper`): for weights of modulus `≤ 1` on indices in
+  `[V₁, V₂]` with `V₂⁸ ≤ p^{j-1}`, `𝔼_χ|Σ λ(n)n^{-1/2}ω_n χ(n)|² ≪ 1 + log(V₂/V₁)`. Orthogonality
+  (`FourierAux.sum_Xchars`), grouping of pairs by the reduced ratio, `line_bound` on each line and
+  `tail` (with `L = 1`) over the ratios.
+* **(M) mixed moment — in progress.** `afe` at `C = q^{3/2}`. Dual term: the Kloosterman bound
+  `|K(c; p^j)| ≤ 2 p^{⌈j/2⌉}` (stationary phase by `x ↦ x(1 + p^{⌈j/2⌉} z)`) gives
+  `|𝔼_χ χ(u) τ(χ)²/q| ≤ 2p/Q`. Main term minus `P_U`, split by the index `l`: `l ≤ U/2` costs
+  `O(U/C · log U)` by the pair sums; `U/2 < l ≤ Y₀` costs `O(1)` by the pair sums with
+  `log(H'/H) ≤ log 2ab` and `tail`; `l > Y₀` costs `o(1)` by summing over the `p - 1` residue
+  classes with the pointwise bound `|λ(l)|² ≤ C d(l)⁴` (from `line_bound` with `a = b = l`). This
+  replaces the manuscript's rectangle counting by residue classes; no lattice count is needed.
+* **(L) lower bound — planned.** The amplifier `∏_{ℓ ≤ L}(1 - λ(ℓ)χ(ℓ)/√ℓ + ε_ℓ χ(ℓ)²/ℓ)` as a
+  Dirichlet inverse (Tau Ceti's Hecke relations and multiplicativity through `toEigenform`). The
+  diagonal lower bound uses `Σ_{n≤x}|λ(n)|²/n ≫ log x` (Rankin–Selberg) and
+  `Σ_{r | P^∞}|λ(r)|²/r ≤ ∏_{ℓ ≤ L}(1 + K/ℓ) ≪ (log 2L)^K` (`line_bound` and Tau Ceti's Mertens);
+  any polylogarithmic loss beats the off-diagonal `L^{-1/4}` from `tail`, so the sharp Ramanujan
+  constant of the manuscript is not needed. The Rankin–Selberg lower bound will be a separately
+  named lemma, to be proved later (not a challenge target).
