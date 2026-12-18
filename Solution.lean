@@ -251,7 +251,15 @@ theorem exists_denominator (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [
 theorem modSymRat_cast (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M]
     (F : Newform M 2) (hF : E.IsNewformOf F) (x : ℚ) :
     ((modSymRat E F x : ℚ) : ℝ) = modSym E F x := by
-  sorry
+  obtain ⟨D, hD, hint⟩ := exists_denominator E F hF
+  obtain ⟨n, hn⟩ := hint x
+  have h : ∃ r : ℚ, (r : ℝ) = modSym E F x := by
+    refine ⟨(n : ℚ) / D, ?_⟩
+    have hD0 : (D : ℝ) ≠ 0 := by exact_mod_cast hD.ne'
+    push_cast
+    rw [← hn]; field_simp
+  rw [modSymRat, dif_pos h]
+  exact h.choose_spec
 
 /-- §1 (Hasse): for a good prime `p ≥ 5`, `p ∣ a_p` forces `a_p = 0`. -/
 theorem ap_eq_zero_of_dvd (E : WeierstrassCurve ℚ) [E.IsElliptic] (p : ℕ) [Fact p.Prime]
