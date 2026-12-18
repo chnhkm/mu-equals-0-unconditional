@@ -34,6 +34,9 @@ import TauCeti.NumberTheory.Height.FiniteOrder
 import TauCeti.NumberTheory.ArithmeticFunction.DivisorBounds
 import TauCeti.NumberTheory.ModularForms.Newforms.FullEigenform
 import TauCeti.NumberTheory.Mertens.Basic
+import TauCeti.AlgebraicGeometry.EllipticCurve.MinimalModel.Basic
+import TauCeti.AlgebraicGeometry.EllipticCurve.LocalPolynomial
+import TauCeti.AlgebraicGeometry.EllipticCurve.LFunction.Summable
 
 set_option autoImplicit false
 
@@ -284,10 +287,229 @@ theorem ap_eq_zero_of_dvd (E : WeierstrassCurve ℚ) [E.IsElliptic] (p : ℕ) [F
   have hs0 : 0 ≤ Real.sqrt p := Real.sqrt_nonneg _
   nlinarith
 
+section ApSec
+open IsDedekindDomain NumberField WeierstrassCurve
+
+namespace ApAux
+
+/-- the frobenius trace is invariant under transport along a field isomorphism -/
+lemma frobeniusTrace_map_equiv {F F' : Type*} [Field F] [Field F'] [Finite F] [Finite F']
+    (e : F ≃+* F') (W : WeierstrassCurve F) :
+    (W.map (e : F →+* F')).frobeniusTrace = W.frobeniusTrace := by
+  rw [frobeniusTrace_def, frobeniusTrace_def, pointCount_def, pointCount_def,
+    Nat.card_congr e.toEquiv.symm]
+  congr 3
+  refine Nat.card_congr ?_
+  have key : ∀ x y : F, ((W.map (e : F →+* F')).toAffine).Equation (e x) (e y) ↔
+      W.toAffine.Equation x y := fun x y =>
+    Affine.map_equation W.toAffine (f := (e : F →+* F')) e.injective x y
+  exact
+    { toFun := fun z => ⟨(e.symm z.1.1, e.symm z.1.2), by
+        have h := z.2
+        rw [← e.apply_symm_apply z.1.1, ← e.apply_symm_apply z.1.2, key] at h
+        exact h⟩
+      invFun := fun z => ⟨(e z.1.1, e z.1.2), (key _ _).mpr z.2⟩
+      left_inv := fun z => by ext <;> simp
+      right_inv := fun z => by ext <;> simp }
+
+
+/-- the place of `ℚ` at `p` -/
+noncomputable abbrev vp (p : ℕ) [hp : Fact p.Prime] : HeightOneSpectrum (𝓞 ℚ) :=
+  (Rat.HeightOneSpectrum.primesEquiv (R := 𝓞 ℚ)).symm ⟨p, hp.out⟩
+
+lemma trace_transport (p : ℕ) [hp : Fact p.Prime] (E : WeierstrassCurve ℚ) [E.IsElliptic]
+    (hgood : ((E.baseChange ℚ_[p]).minimal ℤ_[p]).HasGoodReduction ℤ_[p]) :
+    (((E.baseChange ((vp p).adicCompletion ℚ)).minimal ((vp p).adicCompletionIntegers ℚ)).reduction
+      ((vp p).adicCompletionIntegers ℚ)).frobeniusTrace = ap E p := by
+  set K := (vp p).adicCompletion ℚ
+  set R := (vp p).adicCompletionIntegers ℚ
+  let φ := Padic.adicCompletionEquiv (𝓞 ℚ) ⟨p, hp.out⟩
+  let ψ := PadicInt.adicCompletionIntegersEquiv (𝓞 ℚ) ⟨p, hp.out⟩
+  letI : Algebra ℚ_[p] K := (φ : ℚ_[p] →+* K).toAlgebra
+  letI : Algebra ℤ_[p] R := (ψ : ℤ_[p] →+* R).toAlgebra
+  haveI : IsScalarTower ℚ ℚ_[p] K := IsScalarTower.of_algebraMap_eq fun x => by
+    rw [show (algebraMap ℚ K) x = ((algebraMap ℚ_[p] K).comp (algebraMap ℚ ℚ_[p])) x from by
+      congr 1; exact Subsingleton.elim _ _]
+    rfl
+  have hRS : (algebraMap R K).comp (algebraMap ℤ_[p] R) =
+      (algebraMap ℚ_[p] K).comp (algebraMap ℤ_[p] ℚ_[p]) := by
+    refine RingHom.ext fun x => ?_
+    exact PadicInt.coe_adicCompletionIntegersEquiv_apply (𝓞 ℚ) ⟨p, hp.out⟩ x
+  haveI : IsLocalHom (algebraMap ℤ_[p] R) :=
+    ⟨fun a ha => by
+      have := ha.map (ψ.symm : R →+* ℤ_[p])
+      simpa [RingHom.algebraMap_toAlgebra] using this⟩
+  set W₀ := (E.baseChange ℚ_[p]).minimal ℤ_[p]
+  have h1 : (W₀.baseChange K).HasGoodReduction R := HasGoodReduction.baseChange ℤ_[p] R hRS hgood
+  haveI : IsMinimal R (W₀.baseChange K) := h1.toIsMinimal
+  haveI : IsMinimal ℤ_[p] W₀ := hgood.toIsMinimal
+  have h2 := reduction_baseChange ℤ_[p] R hRS W₀
+  obtain ⟨C, hC⟩ := (E.baseChange ℚ_[p]).exists_smul_eq_minimal ℤ_[p]
+  obtain ⟨C₂, hC₂⟩ := (E.baseChange K).exists_smul_eq_minimal R
+  have hW : W₀.baseChange K = (C.baseChange K) • E.baseChange K := by
+    show ((E.baseChange ℚ_[p]).minimal ℤ_[p]).baseChange K = _
+    rw [← hC, ← baseChange_smul_baseChange, baseChange_baseChange]
+  have hD : (C₂ * (C.baseChange K)⁻¹) • W₀.baseChange K = (E.baseChange K).minimal R := by
+    rw [hW, mul_smul, inv_smul_smul, hC₂]
+  haveI : (W₀.baseChange K).IsElliptic := by rw [hW]; infer_instance
+  obtain ⟨D', hD'⟩ := exists_smul_reduction_eq_of_isMinimal_smul R _ hD
+  have hv : ∀ (F : Type) [Field F] [Finite F] (W : WeierstrassCurve F) (D : VariableChange F),
+      (D • W).frobeniusTrace = W.frobeniusTrace := by
+    intro F _ _ W D
+    rw [frobeniusTrace_def, frobeniusTrace_def, variableChange_pointCount]
+  rw [← hD', hv, h2]
+  unfold ap
+  let ψr : ℤ_[p] ≃+* R := ψ.toAlgEquiv.toRingEquiv
+  let e := IsLocalRing.ResidueField.mapEquiv ψr
+  have he : (e : IsLocalRing.ResidueField ℤ_[p] →+* IsLocalRing.ResidueField R) =
+      algebraMap (IsLocalRing.ResidueField ℤ_[p]) (IsLocalRing.ResidueField R) := by
+    refine Ideal.Quotient.ringHom_ext (RingHom.ext fun x => ?_)
+    rfl
+  rw [baseChange, ← he]
+  exact frobeniusTrace_map_equiv e _
+
+
+/-- the residue field of the completion of `ℚ` at `w` has `ℓ_w` elements -/
+lemma card_res (w : HeightOneSpectrum (𝓞 ℚ)) :
+    Nat.card (IsLocalRing.ResidueField (w.adicCompletionIntegers ℚ)) =
+      ((Rat.HeightOneSpectrum.primesEquiv (R := 𝓞 ℚ) w : Nat.Primes) : ℕ) := by
+  rw [w.natCard_residueField_adicCompletionIntegers_eq_absNorm, Ideal.absNorm_apply,
+    Submodule.cardQuot_apply]
+  set e := Rat.IsIntegralClosure.intEquiv (𝓞 ℚ)
+  have h1 := Nat.card_congr (Ideal.quotientEquiv w.asIdeal (w.asIdeal.map (e : 𝓞 ℚ →+* ℤ)) e rfl).toEquiv
+  rw [h1, ← Rat.HeightOneSpectrum.span_natGenerator,
+    Nat.card_congr (Int.quotientSpanNatEquivZMod _).toEquiv, Nat.card_zmod]
+  rfl
+
+/-- the first coefficient of the local power series is the Frobenius trace -/
+lemma coeff_one_localPowerSeries (R : Type*) [CommRing R] [IsDomain R] [IsDiscreteValuationRing R]
+    [Finite (IsLocalRing.ResidueField R)] {K : Type*} [Field K] [Algebra R K] [IsFractionRing R K]
+    (W : WeierstrassCurve K) :
+    PowerSeries.coeff 1 (W.localPowerSeries R) = ((W.minimal R).reduction R).frobeniusTrace := by
+  set a := ((W.minimal R).reduction R).frobeniusTrace
+  have hP : (W.localPolynomial R).coeff 0 = 1 ∧ (W.localPolynomial R).coeff 1 = -a := by
+    have g1 : ∀ b c : ℤ, ((1 : Polynomial ℤ) - Polynomial.C b * Polynomial.X +
+        Polynomial.C c * Polynomial.X ^ 2).coeff 0 = 1 ∧ ((1 : Polynomial ℤ) - Polynomial.C b *
+        Polynomial.X + Polynomial.C c * Polynomial.X ^ 2).coeff 1 = -b := by
+      intro b c; constructor <;> simp [Polynomial.coeff_one, Polynomial.coeff_X]
+    have g2 : ∀ b : ℤ, ((1 : Polynomial ℤ) - Polynomial.C b * Polynomial.X).coeff 0 = 1 ∧
+        ((1 : Polynomial ℤ) - Polynomial.C b * Polynomial.X).coeff 1 = -b := by
+      intro b; constructor <;> simp [Polynomial.coeff_one, Polynomial.coeff_X]
+    by_cases h : (W.minimal R).HasGoodReduction R
+    · rw [localPolynomial_eq_of_hasGoodReduction R W h]; exact g1 _ _
+    · rw [localPolynomial_eq_of_not_hasGoodReduction R W h]; exact g2 _
+  set P : PowerSeries ℤ := (W.localPolynomial R : PowerSeries ℤ)
+  have hP0 : PowerSeries.constantCoeff P = ((1 : ℤˣ) : ℤ) := by
+    simp only [P, Polynomial.constantCoeff_coe, Units.val_one]
+    exact hP.1
+  have hmul := PowerSeries.mul_invOfUnit P 1 hP0
+  have h1 := congrArg (PowerSeries.coeff 1) hmul
+  rw [PowerSeries.coeff_mul, Finset.Nat.sum_antidiagonal_succ, Finset.Nat.antidiagonal_zero,
+    Finset.sum_singleton] at h1
+  have hc0 : PowerSeries.coeff 0 (P.invOfUnit 1) = 1 := by
+    rw [PowerSeries.coeff_zero_eq_constantCoeff, PowerSeries.constantCoeff_invOfUnit]; simp
+  unfold localPowerSeries
+  simp only [P, Polynomial.coeff_coe, PowerSeries.coeff_one] at h1 hc0 ⊢
+  rw [hP.1, hP.2, hc0] at h1
+  simp at h1
+  linarith
+
+
+/-- the coefficient of the `L`-function at a prime -/
+lemma LFunction_prime (E : WeierstrassCurve ℚ) (p : ℕ) [hp : Fact p.Prime] :
+    E.LFunction p = PowerSeries.coeff 1 ((E.baseChange ((vp p).adicCompletion ℚ)).localPowerSeries
+      ((vp p).adicCompletionIntegers ℚ)) := by
+  set q : HeightOneSpectrum (𝓞 ℚ) → ℕ := fun w =>
+    Nat.card (IsLocalRing.ResidueField (w.adicCompletionIntegers ℚ))
+  set g : HeightOneSpectrum (𝓞 ℚ) → PowerSeries ℤ := fun w =>
+    (E.baseChange (w.adicCompletion ℚ)).localPowerSeries (w.adicCompletionIntegers ℚ)
+  have hcard : ∀ w : HeightOneSpectrum (𝓞 ℚ), q w = Ideal.absNorm w.asIdeal := fun w =>
+    w.natCard_residueField_adicCompletionIntegers_eq_absNorm
+  haveI : Northcott q := by
+    have e : q = fun w : HeightOneSpectrum (𝓞 ℚ) => Ideal.absNorm w.asIdeal := funext hcard
+    rw [e]; infer_instance
+  have hLF : E.LFunction = ArithmeticFunction.eulerProduct
+      (fun w => ArithmeticFunction.ofPowerSeries (q w) (g w)) := by
+    rw [WeierstrassCurve.LFunction]
+    congr 1
+    funext w
+    rw [show ArithmeticFunction.ofPowerSeries (q w) (g w) =
+      (E.baseChange (w.adicCompletion ℚ)).localEulerFactor (w.adicCompletionIntegers ℚ) from rfl]
+    congr 1
+    unfold baseChange
+    congr 1
+    exact Subsingleton.elim _ _
+  have hg1 : ∀ w, PowerSeries.constantCoeff (g w) = 1 := fun w =>
+    constantCoeff_localPowerSeries _ _
+  obtain ⟨s, hs, hvs⟩ := ((ArithmeticFunction.tendsTo_eulerProduct_ofPowerSeries q g hg1 p).and
+    (Filter.eventually_ge_atTop ({vp p} : Finset (HeightOneSpectrum (𝓞 ℚ))))).exists
+  rw [hLF, ← hs]
+  have hv : vp p ∈ s := hvs (Finset.mem_singleton_self _)
+  have hq : ∀ w, q w = ((Rat.HeightOneSpectrum.primesEquiv (R := 𝓞 ℚ) w : Nat.Primes) : ℕ) :=
+    fun w => card_res w
+  have hfp : ∀ w, ArithmeticFunction.ofPowerSeries (q w) (g w) p =
+      if w = vp p then PowerSeries.coeff 1 (g w) else 0 := by
+    intro w
+    have hℓ := (Rat.HeightOneSpectrum.primesEquiv (R := 𝓞 ℚ) w).2
+    have hq1 : 1 < q w := by rw [hq]; exact hℓ.one_lt
+    rw [ArithmeticFunction.ofPowerSeries_apply hq1]
+    split_ifs with hw
+    · have : q w = p := by
+        rw [hq, hw]; exact congrArg Subtype.val (Equiv.apply_symm_apply _ _)
+      rw [show p = q w ^ 1 by rw [this, pow_one]]
+      exact (Nat.pow_right_injective hq1).extend_apply _ _ 1
+    · refine Function.extend_apply' _ _ _ ?_
+      rintro ⟨k, hk⟩
+      apply hw
+      have hk0 : k ≠ 0 := by
+        rintro rfl
+        simp only [pow_zero] at hk
+        exact hp.out.one_lt.ne' hk.symm
+      have hdvd : q w ∣ p := hk ▸ dvd_pow_self _ hk0
+      have hℓ' : (q w).Prime := by rw [hq]; exact hℓ
+      have heq : q w = p := (Nat.prime_dvd_prime_iff_eq hℓ' hp.out).mp hdvd
+      have h2 : Rat.HeightOneSpectrum.primesEquiv (R := 𝓞 ℚ) w = ⟨p, hp.out⟩ :=
+        Subtype.ext (by rw [← hq]; exact heq)
+      rw [vp, ← h2, Equiv.symm_apply_apply]
+  have hf1 : ∀ w, ArithmeticFunction.ofPowerSeries (q w) (g w) 1 = 1 := fun w => by
+    rw [ArithmeticFunction.ofPowerSeries_apply_one, hg1]
+  have key : ∀ t : Finset (HeightOneSpectrum (𝓞 ℚ)),
+      (∏ w ∈ t, ArithmeticFunction.ofPowerSeries (q w) (g w)) 1 = 1 ∧
+      (∏ w ∈ t, ArithmeticFunction.ofPowerSeries (q w) (g w)) p =
+        if vp p ∈ t then PowerSeries.coeff 1 (g (vp p)) else 0 := by
+    intro t
+    induction t using Finset.induction_on with
+    | empty =>
+      simp only [Finset.prod_empty, ArithmeticFunction.one_one, true_and, Finset.notMem_empty,
+        if_false]
+      exact ArithmeticFunction.one_apply_ne hp.out.one_lt.ne'
+    | insert w t hwt ih =>
+      rw [Finset.prod_insert hwt]
+      refine ⟨by rw [ArithmeticFunction.mul_apply_one, hf1, ih.1, one_mul], ?_⟩
+      rw [ArithmeticFunction.mul_apply, Nat.sum_divisorsAntidiagonal
+        (fun a b => ArithmeticFunction.ofPowerSeries (q w) (g w) a *
+          (∏ w ∈ t, ArithmeticFunction.ofPowerSeries (q w) (g w)) b),
+        Nat.Prime.sum_divisors hp.out, Nat.div_self hp.out.pos, Nat.div_one, hfp, hf1, ih.1, ih.2]
+      by_cases hw : w = vp p
+      · subst hw
+        rw [if_neg hwt, if_pos rfl, if_pos (Finset.mem_insert_self _ _)]; ring
+      · rw [if_neg hw, zero_mul, zero_add, one_mul]
+        by_cases hvt : vp p ∈ t
+        · rw [if_pos hvt, if_pos (Finset.mem_insert_of_mem hvt)]
+        · rw [if_neg hvt, if_neg (fun h => by
+            rcases Finset.mem_insert.mp h with h | h
+            · exact hw h.symm
+            · exact hvt h)]
+  rw [(key s).2, if_pos hv]
+
+end ApAux
+
+end ApSec
+
 /-- §1: compatibility of `a_p` with Mathlib's `L`-function coefficients at good primes. -/
 theorem ap_eq_LFunction (E : WeierstrassCurve ℚ) [E.IsElliptic] (p : ℕ) [Fact p.Prime]
     (hgood : IsGoodPrime E p) : ap E p = E.LFunction p := by
-  sorry
+  rw [ApAux.LFunction_prime, ApAux.coeff_one_localPowerSeries, ApAux.trace_transport p E hgood]
 
 /-- §1: existence and uniqueness of the unit root of `X² - aX + p` when `p ∤ a`. -/
 theorem unitRoot_spec (p : ℕ) [Fact p.Prime] (a : ℤ) (ha : ¬ (p : ℤ) ∣ a) :
