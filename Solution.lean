@@ -4640,6 +4640,256 @@ def Asum {M : ℕ} [NeZero M] (F : Newform M 2) {q : ℕ} (χ : DirichletCharact
     (C : ℝ) : ℂ :=
   ∑' n : ℕ, coeffF F n * χ n / n * Real.exp (-2 * Real.pi * n / C)
 
+namespace AfeAux
+
+variable {M : ℕ} [NeZero M] (F : Newform M 2)
+
+/-- the twisted cusp form as a function -/
+noncomputable def gT {q : ℕ} [NeZero q] (ψ : DirichletCharacter ℂ q) : ℍ → ℂ :=
+  (CuspForm.twist (L := M * q * q) (fun x : ZMod q => ψ x) (Dvd.intro q rfl)
+    (Dvd.intro_left M (by ring)) F.toCuspForm : ℍ → ℂ)
+
+lemma qexp_gT {q : ℕ} [NeZero q] (ψ : DirichletCharacter ℂ q) (t : ℝ) (ht : 0 < t) :
+    HasSum (fun n : ℕ => coeffF F n * ψ n * (Real.exp (-(2 * Real.pi * n * t)) : ℂ))
+      (gT F ψ (ofComplex (I * t))) := by
+  have h := ModularForm.hasSum_qExpansion (h := 1) one_pos
+    (f := CuspForm.twist (L := M * q * q) (fun x : ZMod q => ψ x) (Dvd.intro q rfl)
+      (Dvd.intro_left M (by ring)) F.toCuspForm)
+    (TauCeti.one_mem_strictPeriods_Gamma1_map (M * q * q)) (ofComplex (I * t))
+  convert h using 1
+  · funext n
+    rw [CuspForm.qExpansion_twist_coeff]
+    unfold coeffF
+    rw [mul_comm (ψ n)]
+    congr 1
+    rw [Function.Periodic.qParam, ofComplex_apply_of_im_pos (by simpa using ht),
+      ← Complex.exp_natCast_mul]
+    push_cast
+    congr 1
+    rw [div_one, show (n : ℂ) * (2 * Real.pi * I * (I * t)) = n * (2 * Real.pi * t) * (I * I) by ring,
+      I_mul_I]
+    ring
+  · rfl
+
+
+lemma coeff_bound : ∃ C : ℝ, 0 ≤ C ∧ ∀ n : ℕ, ‖coeffF F n‖ ≤ C * ((n : ℝ) + 1) := by
+  obtain ⟨C, hC⟩ := CuspFormClass.exists_sum_range_norm_sq_qExpansion_coeff_le_of_mem_strictPeriods
+    (k := 2) F.toCuspForm one_pos (TauCeti.one_mem_strictPeriods_Gamma1_map M)
+  have hC0 : 0 ≤ C := by
+    have := hC 1
+    simp at this
+    nlinarith [norm_nonneg ((qExpansion 1 F.toCuspForm).coeff 0)]
+  refine ⟨Real.sqrt C, Real.sqrt_nonneg _, fun n => ?_⟩
+  have h1 : ‖coeffF F n‖ ^ 2 ≤ C * ((n : ℝ) + 1) ^ 2 := by
+    have := hC (n + 1)
+    have h2 : ‖coeffF F n‖ ^ 2 ≤ ∑ m ∈ Finset.range (n + 1), ‖(qExpansion 1 F.toCuspForm).coeff m‖ ^ 2 :=
+      Finset.single_le_sum (f := fun m => ‖(qExpansion 1 F.toCuspForm).coeff m‖ ^ 2)
+        (fun _ _ => by positivity) (Finset.mem_range.mpr (Nat.lt_succ_self n))
+    push_cast at this
+    linarith
+  have h3 : C * ((n : ℝ) + 1) ^ 2 = (Real.sqrt C * ((n : ℝ) + 1)) ^ 2 := by
+    rw [mul_pow, Real.sq_sqrt hC0]
+  rw [h3] at h1
+  exact (pow_le_pow_iff_left₀ (norm_nonneg _) (by positivity) two_ne_zero).mp h1
+
+lemma coeffF_zero : coeffF F 0 = 0 :=
+  CuspFormClass.qExpansion_coeff_zero F.toCuspForm one_pos (TauCeti.one_mem_strictPeriods_Gamma1_map M)
+
+/-- the integral over `t > t₀` term by term -/
+lemma tail {q : ℕ} [NeZero q] (ψ : DirichletCharacter ℂ q) (t₀ : ℝ) (ht₀ : 0 < t₀) :
+    ∫ t in Set.Ioi t₀, gT F ψ (ofComplex (I * t)) =
+      ∑' n : ℕ, coeffF F n * ψ n * ((Real.exp (-(2 * Real.pi * n * t₀)) / (2 * Real.pi * n) : ℝ) : ℂ) := by
+  obtain ⟨Cb, hCb, hb⟩ := coeff_bound F
+  set Fn : ℕ → ℝ → ℂ := fun n t => coeffF F n * ψ n * (Real.exp (-(2 * Real.pi * n * t)) : ℂ)
+  have hpt : ∀ t ∈ Set.Ioi t₀, gT F ψ (ofComplex (I * t)) = ∑' n, Fn n t := fun t ht =>
+    (qexp_gT F ψ t (lt_trans ht₀ ht)).tsum_eq.symm
+  rw [MeasureTheory.setIntegral_congr_fun measurableSet_Ioi hpt]
+  have hpi := Real.pi_pos
+  have hint : ∀ n : ℕ, ∫ t in Set.Ioi t₀, Fn n t =
+      coeffF F n * ψ n * ((Real.exp (-(2 * Real.pi * n * t₀)) / (2 * Real.pi * n) : ℝ) : ℂ) := by
+    intro n
+    rcases Nat.eq_zero_or_pos n with rfl | hn
+    · simp [Fn, coeffF_zero]
+    have hn' : (0 : ℝ) < n := by exact_mod_cast hn
+    simp only [Fn]
+    rw [MeasureTheory.integral_const_mul, integral_complex_ofReal]
+    have := integral_exp_mul_Ioi (a := -(2 * Real.pi * n)) (by nlinarith) t₀
+    have e : ∀ t : ℝ, Real.exp (-(2 * Real.pi * n * t)) = Real.exp (-(2 * Real.pi * n) * t) :=
+      fun t => by ring_nf
+    simp_rw [e, this]
+    congr 2
+    field_simp
+  have hintg : ∀ n : ℕ, MeasureTheory.Integrable (Fn n) (MeasureTheory.volume.restrict (Set.Ioi t₀)) := by
+    intro n
+    rcases Nat.eq_zero_or_pos n with rfl | hn
+    · simp only [Fn, coeffF_zero, zero_mul]; exact MeasureTheory.integrable_zero _ _ _
+    have hn' : (0 : ℝ) < n := by exact_mod_cast hn
+    have h1 := integrableOn_exp_mul_Ioi (a := -(2 * Real.pi * n)) (by nlinarith) t₀
+    have h2 : MeasureTheory.IntegrableOn (fun t : ℝ => ((Real.exp (-(2 * Real.pi * n * t)) : ℝ) : ℂ))
+        (Set.Ioi t₀) := by
+      have e : (fun t : ℝ => ((Real.exp (-(2 * Real.pi * n * t)) : ℝ) : ℂ)) =
+          fun t => ((Real.exp (-(2 * Real.pi * n) * t) : ℝ) : ℂ) := by
+        funext t; ring_nf
+      rw [e]; exact h1.ofReal
+    exact h2.const_mul _
+  set r := Real.exp (-(2 * Real.pi * t₀))
+  have hr0 : 0 ≤ r := (Real.exp_pos _).le
+  have hr1 : r < 1 := Real.exp_lt_one_iff.mpr (by nlinarith)
+  have hsum : Summable fun n : ℕ => ∫ t in Set.Ioi t₀, ‖Fn n t‖ := by
+    have hgeo : Summable fun n : ℕ => Cb * (((n : ℝ) + 1) * r ^ n) := by
+      have h1 := summable_pow_mul_geometric_of_norm_lt_one (R := ℝ) 1
+        (show ‖r‖ < 1 by rw [Real.norm_eq_abs, abs_of_nonneg hr0]; exact hr1)
+      have h0 := summable_geometric_of_lt_one hr0 hr1
+      refine Summable.mul_left Cb ?_
+      refine (h1.add h0).congr fun n => ?_
+      simp; ring
+    refine Summable.of_nonneg_of_le (fun n => MeasureTheory.integral_nonneg fun _ => norm_nonneg _)
+      (fun n => ?_) hgeo
+    rcases Nat.eq_zero_or_pos n with rfl | hn
+    · simp [Fn, coeffF_zero]; positivity
+    have hn' : (0 : ℝ) < n := by exact_mod_cast hn
+    have e : ∀ t, ‖Fn n t‖ = ‖coeffF F n * ψ n‖ * Real.exp (-(2 * Real.pi * n) * t) := fun t => by
+      simp only [Fn, norm_mul, Complex.norm_real, Real.norm_eq_abs, abs_of_pos (Real.exp_pos _)]
+      ring_nf
+    simp_rw [e]
+    rw [MeasureTheory.integral_const_mul, integral_exp_mul_Ioi (by nlinarith)]
+    have hψ : ‖coeffF F n * ψ n‖ ≤ Cb * ((n : ℝ) + 1) := by
+      rw [norm_mul]
+      exact (mul_le_of_le_one_right (norm_nonneg _) (DirichletCharacter.norm_le_one _ _)).trans (hb n)
+    have hre : -Real.exp (-(2 * Real.pi * n) * t₀) / -(2 * Real.pi * n) ≤ r ^ n := by
+      have hx : Real.exp (-(2 * Real.pi * n) * t₀) = r ^ n := by
+        simp only [r]; rw [← Real.exp_natCast_mul]; ring_nf
+      have h1 : 1 ≤ 2 * Real.pi * n := by
+        have : (1 : ℝ) ≤ n := by exact_mod_cast hn
+        nlinarith [Real.pi_gt_three]
+      rw [neg_div_neg_eq, hx, div_le_iff₀ (by positivity)]
+      nlinarith [pow_nonneg hr0 n]
+    calc ‖coeffF F n * ψ n‖ * (-Real.exp (-(2 * Real.pi * n) * t₀) / -(2 * Real.pi * n))
+        ≤ (Cb * ((n : ℝ) + 1)) * r ^ n := mul_le_mul hψ hre (by
+          rw [neg_div_neg_eq]; positivity) (by positivity)
+      _ = Cb * (((n : ℝ) + 1) * r ^ n) := by ring
+  rw [← MeasureTheory.integral_tsum_of_summable_integral_norm hintg hsum]
+  exact tsum_congr hint
+
+
+/-- the substitution `t = 1/(c u)` on `(0, t₀]` -/
+lemma subst_inv (G : ℝ → ℂ) (c t₀ : ℝ) (hc : 0 < c) (ht₀ : 0 < t₀) :
+    ∫ t in Set.Ioc 0 t₀, G t =
+      ∫ u in Set.Ioi (1 / (c * t₀)), ((1 / (c * u ^ 2) : ℝ) : ℂ) * G (1 / (c * u)) := by
+  set a := 1 / (c * t₀)
+  have ha : 0 < a := by positivity
+  set f : ℝ → ℝ := fun u => 1 / (c * u)
+  have himg : f '' Set.Ioi a = Set.Ioo 0 t₀ := by
+    ext t
+    simp only [Set.mem_image, Set.mem_Ioi, Set.mem_Ioo, f]
+    constructor
+    · rintro ⟨u, hu, rfl⟩
+      have hu0 : 0 < u := lt_trans ha hu
+      refine ⟨by positivity, ?_⟩
+      rw [div_lt_iff₀ (by positivity)]
+      have : 1 / (c * t₀) < u := hu
+      rw [div_lt_iff₀ (by positivity)] at this
+      nlinarith
+    · rintro ⟨h0, ht⟩
+      refine ⟨1 / (c * t), ?_, by field_simp⟩
+      rw [div_lt_div_iff₀ (by positivity) (by positivity)]
+      nlinarith
+  have hderiv : ∀ u ∈ Set.Ioi a, HasDerivWithinAt f (-(1 / (c * u ^ 2))) (Set.Ioi a) u := by
+    intro u hu
+    have hu0 : 0 < u := lt_trans ha hu
+    have h1 : HasDerivAt (fun u : ℝ => c * u) c u := by
+      simpa using (hasDerivAt_id u).const_mul c
+    have h2 := h1.inv (by positivity)
+    have e : f = fun u => (c * u)⁻¹ := by funext u; simp [f]
+    rw [e]
+    convert h2.hasDerivWithinAt using 1
+    field_simp
+  have hinj : Set.InjOn f (Set.Ioi a) := by
+    intro u hu v hv h
+    simp only [f] at h
+    have hu0 : 0 < u := lt_trans ha hu
+    have hv0 : 0 < v := lt_trans ha hv
+    field_simp at h
+    nlinarith
+  have key := MeasureTheory.integral_image_eq_integral_abs_deriv_smul measurableSet_Ioi hderiv hinj G
+  rw [himg] at key
+  rw [MeasureTheory.integral_Ioc_eq_integral_Ioo, key]
+  refine MeasureTheory.setIntegral_congr_fun measurableSet_Ioi fun u hu => ?_
+  have hu0 : 0 < u := lt_trans ha hu
+  rw [abs_neg, abs_of_pos (by positivity), Complex.real_smul]
+
+
+open scoped ZMod in
+lemma gT_apply {q : ℕ} [NeZero q] (ψ : DirichletCharacter ℂ q) (t : ℝ) (ht : 0 < t) :
+    gT F ψ (ofComplex (I * t)) = (q : ℂ)⁻¹ * ∑ a : ZMod q, 𝓕 (fun x : ZMod q => ψ x) a *
+      (F.toCuspForm : ℍ → ℂ) (ofComplex ((((a.val : ℚ) / q : ℚ) : ℂ) + (t : ℂ) * I)) := by
+  unfold gT
+  rw [CuspForm.twist_apply]
+  congr 2; ext a; congr 2
+  ext
+  rw [ofComplex_apply_of_im_pos (by simpa using ht), ofComplex_apply_of_im_pos (by simpa using ht)]
+  simp only [coe_vadd]
+  push_cast
+  ring_nf
+
+open scoped ZMod in
+lemma integrableOn_gT (E : WeierstrassCurve ℚ) [E.IsElliptic] {q : ℕ} [NeZero q]
+    (ψ : DirichletCharacter ℂ q) :
+    MeasureTheory.IntegrableOn (fun t : ℝ => gT F ψ (ofComplex (I * t))) (Set.Ioi 0) := by
+  have h : MeasureTheory.IntegrableOn (fun t : ℝ => (q : ℂ)⁻¹ * ∑ a : ZMod q,
+      𝓕 (fun x : ZMod q => ψ x) a *
+        (F.toCuspForm : ℍ → ℂ) (ofComplex ((((a.val : ℚ) / q : ℚ) : ℂ) + (t : ℂ) * I))) (Set.Ioi 0) := by
+    refine MeasureTheory.Integrable.const_mul ?_ _
+    refine MeasureTheory.integrable_finsetSum _ fun a _ => ?_
+    exact (integrableOn_modSym E F _).const_mul _
+  exact h.congr_fun (fun t ht => (gT_apply F ψ t ht).symm) measurableSet_Ioi
+
+lemma twistedL_eq_int {q : ℕ} [NeZero q] (ψ : DirichletCharacter ℂ q) :
+    twistedL F ψ = 2 * Real.pi * ∫ t : ℝ in Set.Ioi 0, gT F ψ (ofComplex (I * t)) := by
+  unfold twistedL
+  rw [ModularForm.L_apply_of_ne_zero _ _ one_ne_zero, CuspForm.Λ_eq_mellin, Gammaℂ_one, mellin]
+  have e : ∀ t : ℝ, (t : ℂ) ^ ((1 : ℂ) - 1) •
+      (CuspForm.twist (L := M * q * q) (fun x : ZMod q => ψ x) (Dvd.intro q rfl)
+        (Dvd.intro_left M (by ring)) F.toCuspForm) (ofComplex (I * t)) = gT F ψ (ofComplex (I * t)) :=
+    fun t => by simp [gT]
+  simp_rw [e]
+  rw [one_div, div_inv_eq_mul]
+  ring
+
+
+lemma asum_eq {q : ℕ} [NeZero q] (ψ : DirichletCharacter ℂ q) (C : ℝ) (hC : 0 < C) :
+    Asum F ψ C = 2 * Real.pi * ∑' n : ℕ, coeffF F n * ψ n *
+      ((Real.exp (-(2 * Real.pi * n * (1 / C))) / (2 * Real.pi * n) : ℝ) : ℂ) := by
+  unfold Asum
+  rw [← tsum_mul_left]
+  refine tsum_congr fun n => ?_
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp
+  have hn' : (0 : ℝ) < n := by exact_mod_cast hn
+  have hpi := Real.pi_pos
+  have e : -(2 * Real.pi * n * (1 / C)) = -2 * Real.pi * n / C := by field_simp
+  rw [e]
+  push_cast
+  field_simp
+
+end AfeAux
+
+open AfeAux in
+/-- **The functional equation of the primitive twist** (cited input, not a challenge target), in
+the form of the Fricke involution on the twisted form `f ⊗ χ` (with `q`-expansion
+`∑ aₙ χ(n) qⁿ`, `AfeAux.gT`): for `χ` primitive modulo `q` coprime to the level `N`,
+`(f ⊗ χ)(i/(N q² u)) = w χ(N) τ(χ)²/q · N q² u² · (f ⊗ χ̄)(i u)` for `u > 0`, with
+`w = ±1` the root number of `E` (Iwaniec–Kowalski, Prop. 14.20). -/
+theorem twist_fricke (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M]
+    (F : Newform M 2) (hF : E.IsNewformOf F) :
+    ∃ w : ℂ, (w = 1 ∨ w = -1) ∧ ∀ q : ℕ, ∀ [NeZero q], Nat.Coprime q M →
+      ∀ χ : DirichletCharacter ℂ q, χ.IsPrimitive → ∀ u : ℝ, 0 < u →
+        gT F χ (ofComplex (I * ((1 / ((M : ℝ) * q ^ 2 * u) : ℝ) : ℂ))) =
+          w * χ (M : ZMod q) * tau χ ^ 2 / q * (((M : ℝ) * q ^ 2 * u ^ 2 : ℝ) : ℂ) *
+            gT F χ⁻¹ (ofComplex (I * (u : ℂ))) := by
+  sorry
+
+open AfeAux in
 /-- §3, (afe): for primitive `χ` modulo `q` coprime to the level `N`, and `C > 0`,
 `L(E,χ,1) = A(C,χ) + w_E χ(N) τ(χ)²/q · A(Nq²/C, χ̄)`, with a sign `w_E = ±1` independent of
 `χ` and `C` (the root number of `E`). -/
@@ -4649,7 +4899,42 @@ theorem afe (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M] (F : 
       ∀ χ : DirichletCharacter ℂ q, χ.IsPrimitive → ∀ C : ℝ, 0 < C →
         twistedL F χ = Asum F χ C +
           w * χ (M : ZMod q) * tau χ ^ 2 / q * Asum F χ⁻¹ (M * q ^ 2 / C) := by
-  sorry
+  obtain ⟨w, hw, hfr⟩ := twist_fricke E F hF
+  refine ⟨w, hw, fun q _ hq χ hχ C hC => ?_⟩
+  set c : ℝ := (M : ℝ) * q ^ 2
+  have hM : (0 : ℝ) < M := by exact_mod_cast Nat.pos_of_ne_zero (NeZero.ne M)
+  have hq0 : (0 : ℝ) < q := by exact_mod_cast Nat.pos_of_ne_zero (NeZero.ne q)
+  have hc : 0 < c := by positivity
+  set t₀ := 1 / C
+  have ht₀ : 0 < t₀ := by positivity
+  set κ := w * χ (M : ZMod q) * tau χ ^ 2 / q
+  have hint := integrableOn_gT F E χ
+  have hsplit : ∫ t : ℝ in Set.Ioi 0, gT F χ (ofComplex (I * t)) =
+      (∫ t in Set.Ioc 0 t₀, gT F χ (ofComplex (I * t))) +
+        ∫ t in Set.Ioi t₀, gT F χ (ofComplex (I * t)) := by
+    rw [← Set.Ioc_union_Ioi_eq_Ioi ht₀.le]
+    exact MeasureTheory.setIntegral_union (Set.Ioc_disjoint_Ioi le_rfl) measurableSet_Ioi
+      (hint.mono_set Set.Ioc_subset_Ioi_self) (hint.mono_set (Set.Ioi_subset_Ioi ht₀.le))
+  have hlow : ∫ t in Set.Ioc 0 t₀, gT F χ (ofComplex (I * t)) =
+      κ * ∫ u in Set.Ioi (1 / (c * t₀)), gT F χ⁻¹ (ofComplex (I * u)) := by
+    rw [subst_inv (fun t : ℝ => gT F χ (ofComplex (I * t))) c t₀ hc ht₀, ← MeasureTheory.integral_const_mul]
+    refine MeasureTheory.setIntegral_congr_fun measurableSet_Ioi fun u hu => ?_
+    have hu0 : 0 < u := lt_trans (div_pos one_pos (mul_pos hc ht₀)) hu
+    have := hfr q hq χ hχ u hu0
+    rw [this]
+    simp only [κ, c]
+    have hM0 : (M : ℂ) ≠ 0 := by exact_mod_cast (NeZero.ne M)
+    have hq0' : (q : ℂ) ≠ 0 := by exact_mod_cast (NeZero.ne q)
+    have hu0' : (u : ℂ) ≠ 0 := by exact_mod_cast hu0.ne'
+    push_cast
+    field_simp
+  have hX : 1 / (c * t₀) = 1 / ((M : ℝ) * q ^ 2 / C) := by simp only [c, t₀]; field_simp
+  have hX0 : (0 : ℝ) < (M : ℝ) * q ^ 2 / C := by positivity
+  rw [twistedL_eq_int, hsplit, hlow, AfeAux.tail F χ t₀ ht₀, hX,
+    AfeAux.tail F χ⁻¹ (1 / ((M : ℝ) * q ^ 2 / C)) (by positivity),
+    asum_eq F χ C hC, asum_eq F χ⁻¹ ((M : ℝ) * q ^ 2 / C) hX0]
+  simp only [t₀, κ]
+  ring
 
 /-! ## §4. A lower bound for a fourth moment -/
 
