@@ -158,3 +158,8 @@ is stated (`integrableOn_modSym`).
     at most `4F(u)U₁U₂/D₀ + 1` lines parallel to `u`, each in at most `2/F(u) + 1` points. The two
     hypothesised independent vectors give `F(u) ≤ 2`, `D₀ ≤ 8U₁U₂` and `D₀ ≤ 4F(u)U₁U₂`, so the
     product is at most `32 U₁U₂/D₀`.
+
+**Update (Phase 2).** The Rankin–Selberg lower bound `∑_{n ≤ x}|λ_f(n)|²/n ≫ log x` is now proved
+(`rankinSelberg_lower`): Tau Ceti already contains the Rankin–Selberg residue formula
+(`TauCeti.NumberTheory.ModularForms.Petersson.RankinSelberg`), so no new analytic theory was needed.
+

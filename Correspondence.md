@@ -136,7 +136,7 @@ its steps and how they use the lemmas above.
 |---|---|---|---|
 | `MuZero.deligne_bound` | Deligne | `‖lam F n‖ ≤ d(n)` for `n ≥ 1` | weight-2 newform |
 | `MuZero.twist_fricke` | Iwaniec–Kowalski Prop. 14.20 | Fricke transformation of the primitive twist | sign conventions checked numerically (11a, mod 7) |
-| `MuZero.rankinSelberg_lower` | Rankin–Selberg | `Σ_{n≤x} |λ_F(n)|²/n ≥ c log x` | |
+| `MuZero.rankinSelberg_lower` | Rankin–Selberg | `Σ_{n≤x} |λ_F(n)|²/n ≥ c log x` | proved (`RS.rs_lower`), axiom-clean |
 | `MuZero.assing_shifted` | Assing, Forum Math. 38 (2026), Prop. A.1 | shifted convolution bound, `θ = 7/64` | special case `f = g = F`, `M₁ = M₂`, `P₁ = P₂`, `G = W₁ ⊗ W₂`; printed typos in support and derivative bound read as intended |
 | `MuZero.blomerMichel_sieve` | Blomer–Michel, J. Anal. Math. 151 (2023), Cor. 3.1 | `Σ_{S, (n₁n₂,q)=1} |λλ| ≪ X/(log z)^{1/9} + X^{1+ε}/z^{1/4} + X^ε Y z³`, `z = X^γ` | `f₁ = f₂ = F`; `C_q(X,Y)` with explicit `A₀`; Ramanujan (3.4) as a hypothesis |
 

@@ -55,7 +55,6 @@ the manuscript itself can be checked now and the citations proved later:
   `(f ⊗ χ)(i/(N q² u)) = w_E χ(N) τ(χ)²/q · N q² u² · (f ⊗ χ̄)(i u)` (Iwaniec–Kowalski,
   Prop. 14.20). Its sign and conjugation conventions were checked numerically for the curve 11a
   and an even and an odd character modulo 7.
-* `rankinSelberg_lower`: `∑_{n ≤ x} |λ_f(n)|²/n ≥ c log x` for `x ≥ x₀`.
 * `assing_shifted`: Assing, *Unipotent mixing for general moduli*, Prop. A.1, for `f = g = F`,
   `θ = 7/64`, equal lengths and weights of product form `G(m₁, m₂) = W₁(m₁)W₂(m₂)` (a special
   case of the published statement). The printed support `[M₁, 2M₂] × [M₂, 2M₂]` and derivative
@@ -69,7 +68,13 @@ Proved from cited inputs and challenge targets (complete proofs that use `sorry`
   `LineB.msq_mult` gives `∑_{l ≤ x}|λ(al)|² ≪ d(a)⁴ x`, then Cauchy–Schwarz on dyadic blocks.
 * `afe` (§3, (afe)), from `twist_fricke`, by splitting the Mellin integral at `1/C`.
 * `modSymRat_cast`, from `exists_denominator`.
-* `mix` (§4, (mix)), from `twist_fricke`, `deligne_bound` and `rankinSelberg_lower`.
+* `rankinSelberg_lower` (`∑_{n ≤ x} |λ_f(n)|²/n ≥ c log x`), axiom-clean (`RS.rs_lower`): Tau Ceti's
+  Rankin–Selberg residue formula `CuspForm.tendsto_sub_one_mul_setIntegral_norm_sq_mul_im`, the
+  positivity of the Petersson norm, Parseval on horizontal lines (`RS.strip_eq`, which copies two
+  private lemmas of `TauCeti/…/Petersson/RankinSelberg.lean`) and the Gamma integral give
+  `(s - 1) ∑ |λ(n)|² n^{-s} ≥ c₀` near `s = 1`; with `∑_{n ≤ y}|λ(n)|² ≪ y` the comparison
+  `RS.tauber` (dyadic blocks, `s = 1 + δ/log x`) gives the lower bound for every large `x`.
+* `mix` (§4, (mix)), from `twist_fricke` and `deligne_bound`.
   The mixed moment is `MixG.mixed`; the lower bound `𝔼_χ|P_U|² ≫ log U` is `MixL.lowerL`
   (the amplifier of the manuscript); the upper bound is `MixU.upper`. See `Blueprint.md` §9.
 * `lemma2_lower` (Lemma 2), from `mix`, `spacing` and `fourier`.
@@ -88,8 +93,8 @@ Proved from cited inputs and challenge targets (complete proofs that use `sorry`
   give more than `p^{1/3}` roots of height `≤ q^{1/400}` at the level `j_*` near `j₀/2`, where
   (amplify) applies.
 * `main_theorem`, by the descent of the final section of the manuscript. It rests exactly on
-  the five cited inputs above (`deligne_bound`, `twist_fricke`, `rankinSelberg_lower`,
-  `assing_shifted`, `blomerMichel_sieve`) and the three existence targets
+  the four cited inputs above (`deligne_bound`, `twist_fricke`, `assing_shifted`,
+  `blomerMichel_sieve`) and the three existence targets
   `exists_denominator`, `exists_ordinaryInterpolant`, `exists_signedInterpolant`. It is placed
   at the end of `Solution.lean`.
 
@@ -102,7 +107,7 @@ the cited inputs.
 (`lake env lean scripts/SorryDeps.lean`).
 
 Latest `lake comparator`: `compare_statements` succeeds; `check_axioms` fails on `sorryAx`,
-from the 3 targets that are still `sorry` and the five cited inputs above.
+from the 3 targets that are still `sorry` and the four cited inputs above.
 
 `Solution.lean` has more imports than `Challenge.lean`. One of them makes the instance
 `IsDomain.of_isSimpleRing` available, and instance search inside the definition `Xchars` then finds

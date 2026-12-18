@@ -37,6 +37,7 @@ import TauCeti.NumberTheory.Mertens.Basic
 import TauCeti.AlgebraicGeometry.EllipticCurve.MinimalModel.Basic
 import TauCeti.AlgebraicGeometry.EllipticCurve.LocalPolynomial
 import TauCeti.AlgebraicGeometry.EllipticCurve.LFunction.Summable
+import TauCeti.NumberTheory.ModularForms.Petersson.RankinSelberg
 
 set_option autoImplicit false
 
@@ -14647,13 +14648,516 @@ lemma rem_sq_le (p j : ℕ) (D : Finset ℕ) (a : ℕ → ℂ) (χ : DirichletCh
 
 end MixL
 
-/-- **Rankin–Selberg** (deferred input, not a challenge target): for a newform `f`,
+section RSsec
+
+open MeasureTheory Filter Topology Real Complex UpperHalfPlane ModularGroup Set
+open Matrix.SpecialLinearGroup CongruenceSubgroup TauCeti TauCeti.EisensteinSeries
+open scoped MatrixGroups ModularForm NNReal ENNReal Pointwise
+open TauCeti.ModularGroup (unitVerticalStrip mem_unitVerticalStrip measurableSet_unitVerticalStrip)
+
+namespace RS
+
+/-- `∫_{(0,∞)} t^s e^{-r t} dt = Γ(s+1) r^{-(s+1)}`, as a lower integral -/
+lemma lintegral_gamma {r s : ℝ} (hr : 0 < r) (hs : 0 < s) :
+    ∫⁻ y in Ioi (0 : ℝ), ENNReal.ofReal (Real.exp (-(r * y)) * y ^ s) =
+      ENNReal.ofReal ((1 / r) ^ (s + 1) * Real.Gamma (s + 1)) := by
+  have h := Real.integral_rpow_mul_exp_neg_mul_Ioi (a := s + 1) (r := r) (by linarith) hr
+  simp only [add_sub_cancel_right] at h
+  have hpos : 0 < (1 / r) ^ (s + 1) * Real.Gamma (s + 1) :=
+    mul_pos (by positivity) (Real.Gamma_pos_of_pos (by linarith))
+  have hint : IntegrableOn (fun t : ℝ => t ^ s * Real.exp (-(r * t))) (Ioi 0) := by
+    by_contra hni
+    rw [integral_undef hni] at h
+    linarith
+  rw [← h, ofReal_integral_eq_lintegral_ofReal hint]
+  · refine setLIntegral_congr_fun measurableSet_Ioi fun y _ => by rw [mul_comm]
+  · filter_upwards [ae_restrict_mem measurableSet_Ioi] with y hy
+    exact mul_nonneg (Real.rpow_nonneg (le_of_lt hy) _) (Real.exp_pos _).le
+
+
+/-- `|f(τ)|² (Im τ)^k` -/
+noncomputable abbrev weight {N : ℕ} {k : ℤ}
+    (f : CuspForm ((CongruenceSubgroup.Gamma1 N).map (mapGL ℝ)) k) (τ : ℍ) : ℝ :=
+  ‖f τ‖ ^ 2 * τ.im ^ k
+
+theorem continuous_weight' {N : ℕ} {k : ℤ}
+    (f : CuspForm ((CongruenceSubgroup.Gamma1 N).map (mapGL ℝ)) k) : Continuous (weight f) :=
+  ((ModularFormClass.continuous f).norm.pow 2).mul
+    (UpperHalfPlane.continuous_im.zpow₀ k fun τ ↦ Or.inl τ.im_pos.ne')
+
+noncomputable def stripDensity {N : ℕ} {k : ℤ}
+    (f : CuspForm ((CongruenceSubgroup.Gamma1 N).map (mapGL ℝ)) k) (s : ℝ) (w : ℂ) : ℝ≥0∞ :=
+  let z := UpperHalfPlane.ofComplex w
+  ENNReal.ofReal (weight f z * z.im ^ s * (z.im ^ 2)⁻¹)
+
+theorem setLIntegral_unitVerticalStrip_eq_iterated {N : ℕ} {k : ℤ}
+    (f : CuspForm ((CongruenceSubgroup.Gamma1 N).map (mapGL ℝ)) k) (s : ℝ) :
+    ∫⁻ τ in unitVerticalStrip, ENNReal.ofReal (weight f τ * τ.im ^ s) =
+      ∫⁻ y in Set.Ioi (0 : ℝ), ∫⁻ x in Set.Ico (0 : ℝ) 1,
+        stripDensity f s (Complex.measurableEquivRealProd.symm (x, y)) := by
+  let G := stripDensity f s
+  have hF_cont : Continuous fun τ : ℍ ↦ weight f τ * τ.im ^ s := (continuous_weight' f).mul
+    (UpperHalfPlane.continuous_im.rpow continuous_const fun τ ↦ Or.inl τ.im_pos.ne')
+  have hG_meas : Measurable G := (ENNReal.measurable_ofReal.comp
+    (hF_cont.measurable.mul (UpperHalfPlane.continuous_im.measurable.pow_const 2).inv)).comp
+    measurable_ofComplex
+  have hd_meas : Measurable fun z : ℍ ↦
+      (((1 / NNReal.mk z.im z.im_pos.le : ℝ≥0) ^ 2 : ℝ≥0) : ℝ≥0∞) := by fun_prop
+  have hF_meas : Measurable fun τ : ℍ ↦ ENNReal.ofReal (weight f τ * τ.im ^ s) :=
+    ENNReal.measurable_ofReal.comp hF_cont.measurable
+  have hmp : MeasurePreserving UpperHalfPlane.coe (volume.comap UpperHalfPlane.coe)
+      (volume.restrict (.range UpperHalfPlane.coe)) :=
+    ⟨UpperHalfPlane.measurable_coe, by rw [UpperHalfPlane.measurableEmbedding_coe.map_comap]⟩
+  rw [UpperHalfPlane.volume_def,
+    setLIntegral_withDensity_eq_setLIntegral_mul _ hd_meas hF_meas measurableSet_unitVerticalStrip]
+  simp_rw [Pi.mul_apply, show ∀ τ : ℍ,
+      (((1 / NNReal.mk τ.im τ.im_pos.le : ℝ≥0) ^ 2 : ℝ≥0) : ℝ≥0∞) *
+        ENNReal.ofReal (weight f τ * τ.im ^ s) = G τ from fun τ ↦ by
+    have hnn1 : 0 ≤ (τ.im ^ 2)⁻¹ := by positivity
+    rw [show (((1 / NNReal.mk τ.im τ.im_pos.le : ℝ≥0) ^ 2 : ℝ≥0) : ℝ≥0∞) =
+        ENNReal.ofReal ((τ.im ^ 2)⁻¹) by
+          rw [ENNReal.ofReal_eq_coe_nnreal hnn1]; congr 1; ext; simp [one_div, inv_pow],
+      ← ENNReal.ofReal_mul hnn1]
+    simp only [G, stripDensity, UpperHalfPlane.ofComplex_apply]; congr 1; ring]
+  rw [hmp.setLIntegral_comp_emb UpperHalfPlane.measurableEmbedding_coe G unitVerticalStrip,
+    Measure.restrict_restrict' UpperHalfPlane.measurableEmbedding_coe.measurableSet_range,
+    Set.inter_eq_self_of_subset_left (Set.image_subset_range _ _),
+    show UpperHalfPlane.coe '' unitVerticalStrip =
+        Complex.measurableEquivRealProd ⁻¹' (Set.Ico (0 : ℝ) 1 ×ˢ Set.Ioi (0 : ℝ)) by
+      ext w
+      exact ⟨fun ⟨τ, hτ, h⟩ ↦ h ▸ ⟨mem_unitVerticalStrip.mp hτ, τ.im_pos⟩,
+        fun ⟨hre, him⟩ ↦ ⟨⟨w, him⟩, mem_unitVerticalStrip.mpr hre, rfl⟩⟩]
+  have hcomp := Complex.volume_preserving_equiv_real_prod.setLIntegral_comp_preimage_emb
+    Complex.measurableEquivRealProd.measurableEmbedding
+    (fun p : ℝ × ℝ ↦ G (Complex.measurableEquivRealProd.symm p))
+    (Set.Ico (0 : ℝ) 1 ×ˢ Set.Ioi (0 : ℝ))
+  simp only [MeasurableEquiv.symm_apply_apply] at hcomp
+  rw [hcomp, Measure.volume_eq_prod]
+  exact setLIntegral_prod_symm _
+    (hG_meas.comp Complex.measurableEquivRealProd.symm.measurable).aemeasurable
+
+theorem setLIntegral_re_Ico_eq_parseval {N : ℕ} [NeZero N] {k : ℤ}
+    (f : CuspForm ((CongruenceSubgroup.Gamma1 N).map (mapGL ℝ)) k) (s : ℝ) :
+    ∫⁻ τ in unitVerticalStrip, ENNReal.ofReal (weight f τ * τ.im ^ s) =
+      ∫⁻ y in Set.Ioi (0 : ℝ), ENNReal.ofReal
+        ((∑' n : ℕ, ‖(qExpansion 1 f).coeff n‖ ^ 2 * Real.exp (-(4 * π * n * y))) *
+          (y ^ k * y ^ s * (y ^ 2)⁻¹)) := by
+  rw [setLIntegral_unitVerticalStrip_eq_iterated f s]
+  refine setLIntegral_congr_fun measurableSet_Ioi fun y hy ↦ ?_
+  have hy' : 0 < y := Set.mem_Ioi.mp hy
+  let pt (x : ℝ) : ℍ := ⟨(x : ℂ) + (y : ℂ) * Complex.I, by simpa using hy'⟩
+  simp_rw [show ∀ x : ℝ, stripDensity f s (Complex.measurableEquivRealProd.symm (x, y)) =
+      ENNReal.ofReal (‖f (pt x)‖ ^ 2) * ENNReal.ofReal (y ^ k * y ^ s * (y ^ 2)⁻¹) from fun x ↦ by
+    have hxy : Complex.measurableEquivRealProd.symm (x, y) = (pt x : ℂ) := by
+      rw [Complex.measurableEquivRealProd_symm_apply]; apply Complex.ext <;> simp [pt]
+    rw [← ENNReal.ofReal_mul (sq_nonneg _)]
+    simp only [stripDensity, hxy, UpperHalfPlane.ofComplex_apply, weight,
+      show (pt x).im = y by simp [pt]]
+    congr 1
+    ring]
+  have hcont_line : Continuous fun x : ℝ ↦ f (pt x) := (ModularFormClass.continuous f).comp
+    (continuous_induced_rng.mpr (Complex.continuous_ofReal.add continuous_const))
+  have hmeas_line : Measurable fun x : ℝ ↦ ENNReal.ofReal (‖f (pt x)‖ ^ 2) :=
+    ENNReal.measurable_ofReal.comp (hcont_line.measurable.norm.pow_const 2)
+  rw [lintegral_mul_const _ hmeas_line]
+  have hparseval := UpperHalfPlane.hasSum_norm_sq_qExpansion_coeff_mul_exp (f := ⇑f) (h := 1)
+    one_pos (SlashInvariantFormClass.periodic_comp_ofComplex f
+      (TauCeti.one_mem_strictPeriods_Gamma1_map N))
+    (ModularFormClass.holo f) (ModularFormClass.bdd_at_infty f) hy'
+  simp only [inv_one, one_mul, div_one] at hparseval
+  have hint : IntegrableOn (fun x : ℝ ↦ ‖f (pt x)‖ ^ 2) (Set.Ioc (0 : ℝ) 1) volume :=
+    (hcont_line.norm.pow 2).integrableOn_Ioc
+  rw [Measure.restrict_congr_set Ico_ae_eq_Ioc,
+    ← ofReal_integral_eq_lintegral_ofReal hint (ae_of_all _ fun _ ↦ sq_nonneg _),
+    ← intervalIntegral.integral_of_le zero_le_one, ← hparseval.tsum_eq,
+    ← ENNReal.ofReal_mul (tsum_nonneg fun n ↦ by positivity)]
+
+
+/-- the strip integral as a Dirichlet series in `|a_n|²` (weight 2) -/
+theorem strip_eq {N : ℕ} [NeZero N]
+    (f : CuspForm ((CongruenceSubgroup.Gamma1 N).map (mapGL ℝ)) 2) (s : ℝ) (hs : 0 < s)
+    (hsum : Summable fun n : ℕ => ‖(qExpansion 1 f).coeff n‖ ^ 2 * (1 / (4 * π * n)) ^ (s + 1)) :
+    ∫ τ in unitVerticalStrip, ‖f τ‖ ^ 2 * τ.im ^ (2 : ℤ) * τ.im ^ s =
+      Real.Gamma (s + 1) * ∑' n : ℕ, ‖(qExpansion 1 f).coeff n‖ ^ 2 * (1 / (4 * π * n)) ^ (s + 1) := by
+  set c : ℕ → ℝ := fun n => ‖(qExpansion 1 f).coeff n‖ ^ 2
+  have hc0 : c 0 = 0 := by
+    simp only [c, CuspFormClass.qExpansion_coeff_zero f one_pos
+      (TauCeti.one_mem_strictPeriods_Gamma1_map N), norm_zero]; norm_num
+  have hcont : Continuous fun τ : ℍ => ‖f τ‖ ^ 2 * τ.im ^ (2 : ℤ) * τ.im ^ s :=
+    (continuous_weight' f).mul
+      (UpperHalfPlane.continuous_im.rpow continuous_const fun τ ↦ Or.inl τ.im_pos.ne')
+  have hnn : ∀ τ : ℍ, 0 ≤ ‖f τ‖ ^ 2 * τ.im ^ (2 : ℤ) * τ.im ^ s := fun τ =>
+    mul_nonneg (mul_nonneg (sq_nonneg _) (zpow_nonneg τ.im_pos.le _)) (rpow_nonneg τ.im_pos.le _)
+  rw [integral_eq_lintegral_of_nonneg_ae (ae_of_all _ hnn) hcont.aestronglyMeasurable]
+  have h1 := setLIntegral_re_Ico_eq_parseval f s
+  simp only [weight] at h1
+  rw [h1]
+  have hG : 0 < Real.Gamma (s + 1) := Real.Gamma_pos_of_pos (by linarith)
+  -- pointwise expansion
+  have hpt : ∀ y ∈ Ioi (0 : ℝ), ENNReal.ofReal ((∑' n : ℕ, c n * Real.exp (-(4 * π * n * y))) *
+      (y ^ (2 : ℤ) * y ^ s * (y ^ 2)⁻¹)) =
+      ∑' n : ℕ, ENNReal.ofReal (c n) * ENNReal.ofReal (Real.exp (-((4 * π * n) * y)) * y ^ s) := by
+    intro y hy
+    have hy0 : 0 < y := hy
+    have hsy : Summable fun n : ℕ => c n * Real.exp (-(4 * π * n * y)) := by
+      have := UpperHalfPlane.hasSum_norm_sq_qExpansion_coeff_mul_exp (f := ⇑f) (h := 1)
+        one_pos (SlashInvariantFormClass.periodic_comp_ofComplex f
+          (TauCeti.one_mem_strictPeriods_Gamma1_map N))
+        (ModularFormClass.holo f) (ModularFormClass.bdd_at_infty f) hy0
+      simp only [div_one] at this
+      exact this.summable
+    have hyy : y ^ (2 : ℤ) * y ^ s * (y ^ 2)⁻¹ = y ^ s := by
+      rw [zpow_two, ← sq]; field_simp
+    rw [hyy, ← tsum_mul_right, ENNReal.ofReal_tsum_of_nonneg (fun n => by positivity)
+      (hsy.mul_right _)]
+    refine tsum_congr fun n => ?_
+    rw [← ENNReal.ofReal_mul (by positivity)]
+    congr 1; ring_nf
+  rw [setLIntegral_congr_fun measurableSet_Ioi hpt, lintegral_tsum (fun n => by
+    exact (Measurable.const_mul (ENNReal.measurable_ofReal.comp (by fun_prop)) _).aemeasurable)]
+  have hterm : ∀ n : ℕ, ∫⁻ y in Ioi (0 : ℝ), ENNReal.ofReal (c n) *
+      ENNReal.ofReal (Real.exp (-((4 * π * n) * y)) * y ^ s) =
+      ENNReal.ofReal (Real.Gamma (s + 1) * (c n * (1 / (4 * π * n)) ^ (s + 1))) := by
+    intro n
+    have hmeas : Measurable fun y : ℝ => ENNReal.ofReal (Real.exp (-((4 * π * n) * y)) * y ^ s) :=
+      ENNReal.measurable_ofReal.comp (by fun_prop)
+    rw [lintegral_const_mul _ hmeas]
+    rcases Nat.eq_zero_or_pos n with rfl | hn
+    · rw [hc0]; simp
+    · have hr : 0 < 4 * π * n := by
+        have : (0 : ℝ) < n := by exact_mod_cast hn
+        positivity
+      rw [lintegral_gamma hr hs, ← ENNReal.ofReal_mul (by positivity)]
+      congr 1; ring
+  simp_rw [hterm]
+  rw [← ENNReal.ofReal_tsum_of_nonneg (fun n => by
+      have : 0 ≤ c n * (1 / (4 * π * n)) ^ (s + 1) := by
+        rcases Nat.eq_zero_or_pos n with rfl | hn
+        · rw [hc0]; simp
+        · positivity
+      positivity) (hsum.mul_left _), ENNReal.toReal_ofReal (tsum_nonneg fun n => by
+      have : 0 ≤ c n * (1 / (4 * π * n)) ^ (s + 1) := by
+        rcases Nat.eq_zero_or_pos n with rfl | hn
+        · rw [hc0]; simp
+        · positivity
+      positivity), tsum_mul_left]
+
+/-- partial sums of `Σ g(n) n^{-s}` against `A(X) = Σ_{n ≤ X} g(n)/n` and dyadic blocks -/
+lemma partial_le (g : ℕ → ℝ) (hg : ∀ n, 0 ≤ g n) (hg0 : g 0 = 0) (C₀ : ℝ)
+    (hms : ∀ y : ℝ, 0 ≤ y → ∑ n ∈ Finset.Icc 1 ⌊y⌋₊, g n ≤ C₀ * y) (s : ℝ) (hs : 1 < s)
+    (X : ℝ) (hX : 1 ≤ X) (N : ℕ) :
+    ∑ n ∈ Finset.range N, g n * (n : ℝ) ^ (-s) ≤
+      ∑ n ∈ Finset.Icc 1 ⌊X⌋₊, g n / n +
+        2 * C₀ * X ^ (1 - s) * ∑ k ∈ Finset.range N, ((2 : ℝ) ^ (1 - s)) ^ k := by
+  have hX0 : 0 < X := by linarith
+  rw [← Finset.sum_filter_add_sum_filter_not (Finset.range N) (fun n : ℕ => (n : ℝ) ≤ X)]
+  refine add_le_add ?_ ?_
+  · -- `n ≤ X`
+    set Fs := (Finset.range N).filter (fun n : ℕ => (n : ℝ) ≤ X)
+    have step1 : ∑ n ∈ Fs, g n * (n : ℝ) ^ (-s) ≤ ∑ n ∈ Fs, g n / n := by
+      refine Finset.sum_le_sum fun n _ => ?_
+      rcases Nat.eq_zero_or_pos n with h | h
+      · rw [h, hg0]; simp
+      · have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast h
+        have : (n : ℝ) ^ (-s) ≤ (n : ℝ)⁻¹ := by
+          rw [← Real.rpow_neg_one]
+          exact Real.rpow_le_rpow_of_exponent_le hn1 (by linarith)
+        rw [div_eq_mul_inv]
+        exact mul_le_mul_of_nonneg_left this (hg n)
+    have step2 : ∑ n ∈ Fs, g n / n = ∑ n ∈ Fs.filter (fun n : ℕ => 1 ≤ n), g n / n := by
+      refine (Finset.sum_filter_of_ne fun n _ h => ?_).symm
+      by_contra h0
+      have : n = 0 := by omega
+      exact h (by rw [this, hg0]; simp)
+    have step3 : ∑ n ∈ Fs.filter (fun n : ℕ => 1 ≤ n), g n / n ≤ ∑ n ∈ Finset.Icc 1 ⌊X⌋₊, g n / n := by
+      refine Finset.sum_le_sum_of_subset_of_nonneg ?_ fun n _ _ => by
+        have := hg n; positivity
+      intro n hn
+      obtain ⟨hn1, hn2⟩ := Finset.mem_filter.mp hn
+      obtain ⟨-, hnX⟩ := Finset.mem_filter.mp hn1
+      exact Finset.mem_Icc.mpr ⟨hn2, Nat.le_floor hnX⟩
+    linarith
+  · -- `n > X`: dyadic blocks
+    set key : ℕ → ℕ := fun n => Nat.log 2 ⌊(n : ℝ) / X⌋₊
+    have hmaps : ∀ n ∈ (Finset.range N).filter (fun n : ℕ => ¬ (n : ℝ) ≤ X), key n ∈ Finset.range N := by
+      intro n hn
+      obtain ⟨h1, -⟩ := Finset.mem_filter.mp hn
+      have hn : n < N := Finset.mem_range.mp h1
+      refine Finset.mem_range.mpr (lt_of_le_of_lt ?_ hn)
+      refine le_trans (Nat.log_le_self 2 _) (Nat.floor_le_of_le ?_)
+      rw [div_le_iff₀ hX0]; nlinarith [(Nat.cast_nonneg n : (0 : ℝ) ≤ n)]
+    rw [← Finset.sum_fiberwise_of_maps_to hmaps, Finset.mul_sum]
+    refine Finset.sum_le_sum fun k _ => ?_
+    -- one block
+    set B := ((Finset.range N).filter (fun n : ℕ => ¬ (n : ℝ) ≤ X)).filter (fun n => key n = k)
+    have hB : ∀ n ∈ B, X * 2 ^ k ≤ n ∧ (n : ℝ) ≤ X * 2 ^ (k + 1) ∧ 1 ≤ n := by
+      intro n hn
+      obtain ⟨hn1, hk⟩ := Finset.mem_filter.mp hn
+      obtain ⟨-, hnX⟩ := Finset.mem_filter.mp hn1
+      push Not at hnX
+      have hq1 : 1 ≤ ⌊(n : ℝ) / X⌋₊ := Nat.le_floor (by rw [Nat.cast_one, le_div_iff₀ hX0]; linarith)
+      have h1 : 2 ^ k ≤ ⌊(n : ℝ) / X⌋₊ := hk ▸ Nat.pow_log_le_self 2 (by omega)
+      have h2 : ⌊(n : ℝ) / X⌋₊ < 2 ^ (k + 1) := hk ▸ Nat.lt_pow_succ_log_self (by norm_num) _
+      have e1 : (2 : ℝ) ^ k ≤ (n : ℝ) / X :=
+        le_trans (by exact_mod_cast h1) (Nat.floor_le (by positivity))
+      have e2 : (n : ℝ) / X < 2 ^ (k + 1) := by
+        have := Nat.lt_floor_add_one ((n : ℝ) / X)
+        have h2' : ((⌊(n : ℝ) / X⌋₊ : ℕ) : ℝ) + 1 ≤ ((2 ^ (k + 1) : ℕ) : ℝ) := by exact_mod_cast h2
+        push_cast at h2'; linarith
+      rw [le_div_iff₀ hX0] at e1
+      rw [div_lt_iff₀ hX0] at e2
+      refine ⟨by linarith, by linarith, ?_⟩
+      have : (1 : ℝ) ≤ n := by nlinarith [one_le_pow₀ (show (1 : ℝ) ≤ 2 by norm_num) (n := k)]
+      exact_mod_cast this
+    have hY : 0 < X * 2 ^ k := by positivity
+    calc ∑ n ∈ B, g n * (n : ℝ) ^ (-s) ≤ ∑ n ∈ B, g n * (X * 2 ^ k) ^ (-s) := by
+          refine Finset.sum_le_sum fun n hn => mul_le_mul_of_nonneg_left ?_ (hg n)
+          exact Real.rpow_le_rpow_of_nonpos hY (hB n hn).1 (by linarith)
+      _ = (X * 2 ^ k) ^ (-s) * ∑ n ∈ B, g n := by
+          rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun n _ => mul_comm _ _
+      _ ≤ (X * 2 ^ k) ^ (-s) * (C₀ * (X * 2 ^ (k + 1))) := by
+          refine mul_le_mul_of_nonneg_left ?_ (by positivity)
+          refine le_trans (Finset.sum_le_sum_of_subset_of_nonneg ?_ fun n _ _ => hg n)
+            (hms _ (by positivity))
+          intro n hn
+          obtain ⟨h1, h2, h3⟩ := hB n hn
+          exact Finset.mem_Icc.mpr ⟨h3, Nat.le_floor h2⟩
+      _ = 2 * C₀ * X ^ (1 - s) * ((2 : ℝ) ^ (1 - s)) ^ k := by
+          have e1 : (X * 2 ^ k) ^ (-s) * (X * 2 ^ (k + 1)) = 2 * (X * 2 ^ k) ^ (1 - s) := by
+            rw [Real.rpow_sub hY, Real.rpow_one, Real.rpow_neg hY.le, pow_succ]
+            field_simp
+          have e2 : (X * 2 ^ k) ^ (1 - s) = X ^ (1 - s) * ((2 : ℝ) ^ (1 - s)) ^ k := by
+            rw [Real.mul_rpow hX0.le (by positivity)]
+            congr 1
+            rw [← Real.rpow_natCast (2 : ℝ) k, ← Real.rpow_mul (by norm_num), mul_comm,
+              Real.rpow_mul (by norm_num), Real.rpow_natCast]
+          calc (X * 2 ^ k) ^ (-s) * (C₀ * (X * 2 ^ (k + 1)))
+              = C₀ * ((X * 2 ^ k) ^ (-s) * (X * 2 ^ (k + 1))) := by ring
+            _ = C₀ * (2 * (X ^ (1 - s) * ((2 : ℝ) ^ (1 - s)) ^ k)) := by rw [e1, e2]
+            _ = _ := by ring
+
+/-- a lower bound for `Σ g(n) n^{-s}` near `s = 1` gives `Σ_{n ≤ x} g(n)/n ≫ log x`
+(with the upper bound `Σ_{n ≤ y} g(n) ≤ C₀ y`; no Tauberian theorem is needed) -/
+lemma tauber (g : ℕ → ℝ) (hg : ∀ n, 0 ≤ g n) (hg0 : g 0 = 0) (C₀ : ℝ) (hC₀ : 0 ≤ C₀)
+    (hms : ∀ y : ℝ, 0 ≤ y → ∑ n ∈ Finset.Icc 1 ⌊y⌋₊, g n ≤ C₀ * y) (c₀ eta : ℝ) (hc₀ : 0 < c₀)
+    (heta : 0 < eta) (hD : ∀ s : ℝ, 1 < s → s < 1 + eta →
+      c₀ ≤ (s - 1) * ∑' n : ℕ, g n * (n : ℝ) ^ (-s)) :
+    ∃ c : ℝ, 0 < c ∧ ∃ x₀ : ℝ, ∀ x : ℝ, x₀ ≤ x →
+      c * Real.log x ≤ ∑ n ∈ Finset.Icc 1 ⌊x⌋₊, g n / n := by
+  have hl2 : 0 < Real.log 2 := Real.log_pos (by norm_num)
+  set δ : ℝ := Real.log (8 * C₀ / (c₀ * Real.log 2) + 1) + 1
+  have hA0 : 0 ≤ 8 * C₀ / (c₀ * Real.log 2) := by positivity
+  have hδ1 : 1 ≤ δ := by
+    have : 0 ≤ Real.log (8 * C₀ / (c₀ * Real.log 2) + 1) := Real.log_nonneg (by linarith)
+    simp only [δ]; linarith
+  have hδe : 8 * C₀ / (c₀ * Real.log 2) ≤ Real.exp δ := by
+    have h : Real.exp (Real.log (8 * C₀ / (c₀ * Real.log 2) + 1)) ≤ Real.exp δ :=
+      Real.exp_le_exp.mpr (by simp only [δ]; linarith)
+    rw [Real.exp_log (by linarith)] at h
+    linarith
+  refine ⟨c₀ / (2 * δ), by positivity, Real.exp (δ * (2 / eta + 1)), fun x hx => ?_⟩
+  have hx0 : 0 < x := lt_of_lt_of_le (Real.exp_pos _) hx
+  set L := Real.log x
+  have hL : δ * (2 / eta + 1) ≤ L := by
+    rw [← Real.log_exp (δ * (2 / eta + 1))]; exact Real.log_le_log (Real.exp_pos _) hx
+  have hL0 : 0 < L := lt_of_lt_of_le (by positivity) hL
+  have hx1 : 1 ≤ x := by
+    rw [← Real.exp_log hx0]; exact Real.one_le_exp hL0.le
+  set s : ℝ := 1 + δ / L
+  have hs1 : 1 < s := by
+    have : 0 < δ / L := by positivity
+    simp only [s]; linarith
+  have hseta : s < 1 + eta := by
+    simp only [s]
+    rw [add_lt_add_iff_left, div_lt_iff₀ hL0]
+    have : δ * (2 / eta) ≤ L := le_trans (by nlinarith) hL
+    have h2 : eta * (δ * (2 / eta)) = 2 * δ := by field_simp
+    nlinarith
+  have hu : (s - 1) * Real.log 2 ≤ 1 := by
+    simp only [s, add_sub_cancel_left]
+    rw [div_mul_eq_mul_div, div_le_one hL0]
+    have h2e : 0 ≤ 2 / eta := by positivity
+    have hδL : δ ≤ L := le_trans (le_mul_of_one_le_right (by linarith) (by linarith)) hL
+    have : Real.log 2 < 1 := by have := Real.log_two_lt_d9; linarith
+    nlinarith
+  -- the geometric factor
+  set r : ℝ := (2 : ℝ) ^ (1 - s)
+  have hr0 : 0 ≤ r := by positivity
+  have hr1 : r < 1 := Real.rpow_lt_one_of_one_lt_of_neg (by norm_num) (by linarith)
+  have hgeo : ∀ N, ∑ k ∈ Finset.range N, r ^ k ≤ 2 / ((s - 1) * Real.log 2) := by
+    intro N
+    have hu0 : 0 < (s - 1) * Real.log 2 := by
+      have : 0 < s - 1 := by linarith
+      positivity
+    have h1 : ∑ k ∈ Finset.range N, r ^ k ≤ 1 / (1 - r) := by
+      rw [geom_sum_eq hr1.ne, show (r ^ N - 1) / (r - 1) = (1 - r ^ N) / (1 - r) by
+        rw [div_eq_div_iff (by linarith) (by linarith)]; ring]
+      exact div_le_div_of_nonneg_right (by have := pow_nonneg hr0 N; linarith) (by linarith)
+    have hre : r = Real.exp (-((s - 1) * Real.log 2)) := by
+      simp only [r]; rw [Real.rpow_def_of_pos (by norm_num)]; ring_nf
+    have h2 : (s - 1) * Real.log 2 / 2 ≤ 1 - r := by
+      have h3 := Real.add_one_le_exp ((s - 1) * Real.log 2)
+      have h4 : r * Real.exp ((s - 1) * Real.log 2) = 1 := by
+        rw [hre, ← Real.exp_add]; simp
+      have h5 : r * (1 + (s - 1) * Real.log 2) ≤ 1 := by nlinarith
+      nlinarith
+    refine h1.trans ?_
+    rw [div_le_div_iff₀ (by linarith) hu0]
+    nlinarith
+  -- `Σ g(n) n^{-s} ≤ A(x) + 4 C₀ x^{1-s}/((s - 1) log 2)`
+  set A := ∑ n ∈ Finset.Icc 1 ⌊x⌋₊, g n / n
+  have hpart : ∀ N, ∑ n ∈ Finset.range N, g n * (n : ℝ) ^ (-s) ≤
+      A + 2 * C₀ * x ^ (1 - s) * (2 / ((s - 1) * Real.log 2)) := by
+    intro N
+    refine (partial_le g hg hg0 C₀ hms s hs1 x hx1 N).trans ?_
+    gcongr
+    exact hgeo N
+  have hnn : ∀ n : ℕ, 0 ≤ g n * (n : ℝ) ^ (-s) := fun n =>
+    mul_nonneg (hg n) (Real.rpow_nonneg (Nat.cast_nonneg _) _)
+  have htsum : ∑' n : ℕ, g n * (n : ℝ) ^ (-s) ≤
+      A + 2 * C₀ * x ^ (1 - s) * (2 / ((s - 1) * Real.log 2)) :=
+    Real.tsum_le_of_sum_range_le hnn hpart
+  have hD' := hD s hs1 hseta
+  have hxs : x ^ (1 - s) = Real.exp (-δ) := by
+    rw [Real.rpow_def_of_pos hx0]; congr 1; simp only [s]; field_simp; ring
+  have hsm : 0 < s - 1 := by linarith
+  have hkey : (s - 1) * (2 * C₀ * x ^ (1 - s) * (2 / ((s - 1) * Real.log 2))) ≤ c₀ / 2 := by
+    rw [hxs]
+    have e : (s - 1) * (2 * C₀ * Real.exp (-δ) * (2 / ((s - 1) * Real.log 2))) =
+        4 * C₀ / Real.log 2 * Real.exp (-δ) := by field_simp; ring
+    rw [e, Real.exp_neg]
+    have hE := Real.exp_pos δ
+    rw [div_le_iff₀ (by positivity)] at hδe
+    have h1 : 4 * C₀ * (Real.exp δ)⁻¹ ≤ c₀ * Real.log 2 / 2 := by
+      rw [← div_eq_mul_inv, div_le_iff₀ hE]; nlinarith
+    calc 4 * C₀ / Real.log 2 * (Real.exp δ)⁻¹ = (4 * C₀ * (Real.exp δ)⁻¹) / Real.log 2 := by ring
+      _ ≤ (c₀ * Real.log 2 / 2) / Real.log 2 := div_le_div_of_nonneg_right h1 hl2.le
+      _ = c₀ / 2 := by field_simp
+  have hA : c₀ / 2 ≤ (s - 1) * A := by
+    have := mul_le_mul_of_nonneg_left htsum hsm.le
+    nlinarith
+  -- conclusion: `A ≥ c₀ L / (2δ)`
+  have hsL : s - 1 = δ / L := by simp only [s]; ring
+  rw [hsL] at hA
+  rw [div_mul_eq_mul_div, le_div_iff₀ hL0] at hA
+  rw [div_mul_eq_mul_div, div_le_iff₀ (by positivity)]
+  nlinarith
+
+lemma Gamma_le_two {t : ℝ} (h2 : 2 ≤ t) (h3 : t ≤ 3) : Real.Gamma t ≤ 2 := by
+  have h := Real.convexOn_Gamma.le_on_segment (x := 2) (y := 3) (z := t)
+    (by norm_num : (2 : ℝ) ∈ Ioi 0) (by norm_num : (3 : ℝ) ∈ Ioi 0)
+    (by rw [segment_eq_Icc (by norm_num)]; exact ⟨h2, h3⟩)
+  have g2 : Real.Gamma 2 = 1 := by
+    rw [show (2 : ℝ) = (1 : ℕ) + 1 by norm_num, Real.Gamma_nat_eq_factorial]; simp
+  have g3 : Real.Gamma 3 = 2 := by
+    rw [show (3 : ℝ) = (2 : ℕ) + 1 by norm_num, Real.Gamma_nat_eq_factorial]; simp [Nat.factorial]
+  rw [g2, g3] at h
+  exact h.trans (by norm_num)
+
+/-- **Rankin–Selberg lower bound**: `Σ_{n ≤ x} |λ_F(n)|²/n ≫ log x` -/
+theorem rs_lower {M : ℕ} [NeZero M] (F : Newform M 2) :
+    ∃ c : ℝ, 0 < c ∧ ∃ x₀ : ℝ, ∀ x : ℝ, x₀ ≤ x →
+      c * Real.log x ≤ ∑ m ∈ Finset.Icc 1 ⌊x⌋₊, ‖lam F m‖ ^ 2 / m := by
+  set g : ℕ → ℝ := fun n => ‖lam F n‖ ^ 2
+  have hg : ∀ n, 0 ≤ g n := fun n => sq_nonneg _
+  have hg0 : g 0 = 0 := by simp [g, lam]
+  obtain ⟨C₀, hC₀, hms⟩ := LineB.msq F
+  set f := F.toCuspForm
+  have hf : f ∈ TauCeti.cuspFormCharSpace 2 F.χ := F.mem_charSpace
+  -- the Petersson norm is positive
+  set L₁ := 3 / (π * ((CongruenceSubgroup.Gamma1 M).withCenter.index : ℝ)) *
+    (CuspForm.peterssonInnerCosets f f).re
+  have hL₁ : 0 < L₁ := by
+    have hne : CuspForm.peterssonInnerCosets f f ≠ 0 := fun h ↦
+      F.ne_zero (CuspForm.peterssonInnerCosets_definite f h)
+    have him := CuspForm.peterssonInnerCosets_self_im f
+    have hre : 0 < (CuspForm.peterssonInnerCosets f f).re :=
+      (CuspForm.peterssonInnerCosets_self_re_nonneg f).lt_of_ne fun h ↦ hne (Complex.ext h.symm him)
+    have hidx : (0 : ℝ) < ((CongruenceSubgroup.Gamma1 M).withCenter.index : ℝ) := by
+      exact_mod_cast Nat.pos_of_ne_zero Subgroup.index_ne_zero
+    positivity
+  have hT := CuspForm.tendsto_sub_one_mul_setIntegral_norm_sq_mul_im hf
+  -- eventually `(s - 1) I(s) ≥ L₁/2`
+  have hev : ∀ᶠ s in 𝓝[>] (1 : ℝ), L₁ / 2 ≤ (s - 1) *
+      ∫ τ in unitVerticalStrip, ‖f τ‖ ^ 2 * τ.im ^ (2 : ℤ) * τ.im ^ s :=
+    hT.eventually (Ici_mem_nhds (by linarith))
+  obtain ⟨u, hu1, hsub⟩ := mem_nhdsGT_iff_exists_Ioo_subset.mp hev
+  set eta := min (u - 1) 1
+  have heta : 0 < eta := lt_min (by linarith [Set.mem_Ioi.mp hu1]) one_pos
+  -- summability of `g(n) n^{-s}` for `s > 1`
+  have hsumg : ∀ s : ℝ, 1 < s → Summable fun n : ℕ => g n * (n : ℝ) ^ (-s) := by
+    intro s hs
+    have hr1 : (2 : ℝ) ^ (1 - s) < 1 := Real.rpow_lt_one_of_one_lt_of_neg (by norm_num) (by linarith)
+    have hr0 : (0 : ℝ) ≤ (2 : ℝ) ^ (1 - s) := by positivity
+    refine summable_of_sum_range_le (c := ∑ n ∈ Finset.Icc 1 ⌊(1 : ℝ)⌋₊, g n / n +
+      2 * C₀ * 1 ^ (1 - s) * (1 / (1 - (2 : ℝ) ^ (1 - s))))
+      (fun n => mul_nonneg (hg n) (Real.rpow_nonneg (Nat.cast_nonneg _) _)) fun N => ?_
+    refine (partial_le g hg hg0 C₀ hms s hs 1 le_rfl N).trans ?_
+    gcongr
+    rw [geom_sum_eq hr1.ne, show (((2 : ℝ) ^ (1 - s)) ^ N - 1) / ((2 : ℝ) ^ (1 - s) - 1) =
+      (1 - ((2 : ℝ) ^ (1 - s)) ^ N) / (1 - (2 : ℝ) ^ (1 - s)) by
+        rw [div_eq_div_iff (by linarith) (by linarith)]; ring]
+    exact div_le_div_of_nonneg_right (by have := pow_nonneg hr0 N; linarith) (by linarith)
+  refine tauber g hg hg0 C₀ hC₀ hms (L₁ / 4) eta (by positivity) heta fun s hs1 hs2 => ?_
+  have hsu : s ∈ Ioo 1 u := ⟨hs1, by
+    have : eta ≤ u - 1 := min_le_left _ _
+    linarith⟩
+  have h1 : L₁ / 2 ≤ (s - 1) * ∫ τ in unitVerticalStrip, ‖f τ‖ ^ 2 * τ.im ^ (2 : ℤ) * τ.im ^ s :=
+    hsub hsu
+  have hs2' : s < 2 := by
+    have : eta ≤ 1 := min_le_right _ _
+    linarith
+  -- the strip integral
+  have hcoef : ∀ n : ℕ, ‖(qExpansion 1 f).coeff n‖ ^ 2 * (1 / (4 * π * n)) ^ (s + 1) =
+      (1 / (4 * π)) ^ (s + 1) * (g n * (n : ℝ) ^ (-s)) := by
+    intro n
+    rcases Nat.eq_zero_or_pos n with rfl | hn
+    · have hc0 : (qExpansion 1 f).coeff 0 = 0 :=
+        CuspFormClass.qExpansion_coeff_zero f one_pos (TauCeti.one_mem_strictPeriods_Gamma1_map M)
+      simp [hc0, hg0]
+    · have hn0 : (0 : ℝ) < n := by exact_mod_cast hn
+      have hlam : g n = ‖(qExpansion 1 f).coeff n‖ ^ 2 / n := by
+        simp only [g, lam, coeffF, norm_div, Complex.norm_real, Real.norm_eq_abs,
+          abs_of_nonneg (Real.sqrt_nonneg _), div_pow, Real.sq_sqrt hn0.le]
+        rfl
+      rw [hlam, show (1 / (4 * π * n)) = (1 / (4 * π)) * (n : ℝ)⁻¹ by field_simp,
+        Real.mul_rpow (by positivity) (by positivity), Real.inv_rpow hn0.le,
+        Real.rpow_neg hn0.le, Real.rpow_add hn0, Real.rpow_one]
+      field_simp
+  have hsum : Summable fun n : ℕ => ‖(qExpansion 1 f).coeff n‖ ^ 2 * (1 / (4 * π * n)) ^ (s + 1) := by
+    simp_rw [hcoef]; exact (hsumg s hs1).mul_left _
+  have hI := strip_eq f s (by linarith) hsum
+  simp_rw [hcoef] at hI
+  rw [tsum_mul_left] at hI
+  rw [hI] at h1
+  -- compare
+  have hG : Real.Gamma (s + 1) ≤ 2 := Gamma_le_two (by linarith) (by linarith)
+  have hG0 : 0 < Real.Gamma (s + 1) := Real.Gamma_pos_of_pos (by linarith)
+  have hP : (1 / (4 * π)) ^ (s + 1) ≤ 1 :=
+    Real.rpow_le_one (by positivity) (by rw [div_le_one (by positivity)]; nlinarith [Real.pi_gt_three])
+      (by linarith)
+  have hP0 : 0 ≤ (1 / (4 * π)) ^ (s + 1) := by positivity
+  have hD0 : 0 ≤ ∑' n : ℕ, g n * (n : ℝ) ^ (-s) :=
+    tsum_nonneg fun n => mul_nonneg (hg n) (Real.rpow_nonneg (Nat.cast_nonneg _) _)
+  have hsm : 0 ≤ s - 1 := by linarith
+  have h2 : (s - 1) * (Real.Gamma (s + 1) * ((1 / (4 * π)) ^ (s + 1) * ∑' n : ℕ, g n * (n : ℝ) ^ (-s)))
+      ≤ 2 * ((s - 1) * ∑' n : ℕ, g n * (n : ℝ) ^ (-s)) := by
+    have : Real.Gamma (s + 1) * (1 / (4 * π)) ^ (s + 1) ≤ 2 := by nlinarith
+    have hX : 0 ≤ (s - 1) * ∑' n : ℕ, g n * (n : ℝ) ^ (-s) := mul_nonneg hsm hD0
+    nlinarith
+  linarith
+
+end RS
+
+end RSsec
+
+/-- **Rankin–Selberg** (not a challenge target): for a newform `f`,
 `∑_{n ≤ x} |λ_f(n)|²/n ≫ log x`. This follows from `∑_{n ≤ x} |λ_f(n)|² ∼ c_f x` with `c_f > 0`
 by partial summation. -/
 theorem rankinSelberg_lower {M : ℕ} [NeZero M] (F : Newform M 2) :
     ∃ c : ℝ, 0 < c ∧ ∃ x₀ : ℝ, ∀ x : ℝ, x₀ ≤ x →
-      c * Real.log x ≤ ∑ m ∈ Finset.Icc 1 ⌊x⌋₊, ‖lam F m‖ ^ 2 / m := by
-  sorry
+      c * Real.log x ≤ ∑ m ∈ Finset.Icc 1 ⌊x⌋₊, ‖lam F m‖ ^ 2 / m :=
+  RS.rs_lower F
 
 namespace MixL
 open scoped ComplexConjugate
