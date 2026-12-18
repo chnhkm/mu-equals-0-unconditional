@@ -4695,6 +4695,404 @@ lemma upper (E : WeierstrassCurve ℚ) [E.IsElliptic] {M : ℕ} [NeZero M] (F : 
 
 end MixU
 
+
+namespace MixM
+
+lemma sum_psi' {q : ℕ} [NeZero q] (k : ZMod q) :
+    ∑ b : ZMod q, ZMod.stdAddChar (b * k) = if k = 0 then (q : ℂ) else 0 := by
+  rw [AddChar.sum_mulShift _ (ZMod.isPrimitive_stdAddChar q), ZMod.card]
+  split_ifs <;> simp
+
+variable (p : ℕ) [hpf : Fact p.Prime]
+
+/-- an element of `ZMod (p^r)` whose image in `ZMod p` is nonzero is a unit -/
+lemma isUnit_of_cast_ne_zero (r : ℕ) (hr : 1 ≤ r) (a : ZMod (p ^ r))
+    (h : ((a.cast : ZMod p)) ≠ 0) : IsUnit a := by
+  haveI : NeZero (p ^ r) := ⟨pow_ne_zero _ hpf.out.ne_zero⟩
+  rw [← ZMod.natCast_zmod_val a, ZMod.isUnit_iff_coprime]
+  refine Nat.Coprime.pow_right r ?_
+  rw [Nat.coprime_comm, Nat.Prime.coprime_iff_not_dvd hpf.out]
+  intro hd
+  apply h
+  rw [ZMod.cast_eq_val, ZMod.natCast_eq_zero_iff]
+  exact hd
+
+/-- at most two square roots modulo `p^r` for odd `p` -/
+lemma card_sqrt_le (hp : p ≠ 2) (r : ℕ) (hr : 1 ≤ r) (c : (ZMod (p ^ r))ˣ) :
+    (Finset.univ.filter (fun y : (ZMod (p ^ r))ˣ => y ^ 2 = c)).card ≤ 2 := by
+  haveI : NeZero (p ^ r) := ⟨pow_ne_zero _ hpf.out.ne_zero⟩
+  by_cases hex : ∃ y₀ : (ZMod (p ^ r))ˣ, y₀ ^ 2 = c
+  · obtain ⟨y₀, hy₀⟩ := hex
+    have hsub : Finset.univ.filter (fun y : (ZMod (p ^ r))ˣ => y ^ 2 = c) ⊆ {y₀, -y₀} := by
+      intro y hy
+      have hy2 := (Finset.mem_filter.mp hy).2
+      set φ := ZMod.castHom (dvd_pow_self p (by omega : r ≠ 0)) (ZMod p)
+      have hprod : ((y : ZMod (p ^ r)) - y₀) * ((y : ZMod (p ^ r)) + y₀) = 0 := by
+        have : (y : ZMod (p ^ r)) ^ 2 = (y₀ : ZMod (p ^ r)) ^ 2 := by
+          rw [← Units.val_pow_eq_pow_val, ← Units.val_pow_eq_pow_val, hy2, hy₀]
+        linear_combination this
+      have hφy : φ (y : ZMod (p ^ r)) ≠ 0 := by
+        intro h0
+        have := (y.isUnit.map φ)
+        rw [h0] at this; exact not_isUnit_zero this
+      by_cases h1 : φ ((y : ZMod (p ^ r)) - y₀) = 0
+      · by_cases h2 : φ ((y : ZMod (p ^ r)) + y₀) = 0
+        · exfalso
+          have h3 : φ (2 * (y : ZMod (p ^ r))) = 0 := by
+            have : 2 * (y : ZMod (p ^ r)) = ((y : ZMod (p ^ r)) - y₀) + ((y : ZMod (p ^ r)) + y₀) := by
+              ring
+            rw [this, map_add, h1, h2, add_zero]
+          rw [map_mul, map_ofNat] at h3
+          have h2ne : (2 : ZMod p) ≠ 0 := by
+            intro h
+            have := (ZMod.natCast_eq_zero_iff 2 p).mp (by exact_mod_cast h)
+            have := (Nat.prime_dvd_prime_iff_eq hpf.out Nat.prime_two).mp this
+            exact hp this
+          exact hφy ((mul_eq_zero.mp h3).resolve_left h2ne)
+        · have hu := isUnit_of_cast_ne_zero p r hr _ h2
+          have : (y : ZMod (p ^ r)) - y₀ = 0 := by
+            have := hprod; rwa [hu.mul_left_eq_zero] at this
+          have : y = y₀ := Units.ext (sub_eq_zero.mp this)
+          simp [this]
+      · have hu := isUnit_of_cast_ne_zero p r hr _ h1
+        have : (y : ZMod (p ^ r)) + y₀ = 0 := by
+          have := hprod; rwa [hu.mul_right_eq_zero] at this
+        have : y = -y₀ := Units.ext (by rw [Units.val_neg]; exact eq_neg_of_add_eq_zero_left this)
+        simp [this]
+    exact (Finset.card_le_card hsub).trans (Finset.card_le_two)
+  · push_neg at hex
+    rw [Finset.filter_false_of_mem fun y _ => hex y]; simp
+
+end MixM
+
+namespace MixM
+
+variable (p : ℕ) [hpf : Fact p.Prime]
+
+lemma card_fiber_units (r j : ℕ) (hr : 1 ≤ r) (hrj : r ≤ j) (y : (ZMod (p ^ r))ˣ) :
+    (Finset.univ.filter (fun x : (ZMod (p ^ j))ˣ =>
+      ZMod.unitsMap (pow_dvd_pow p hrj) x = y)).card = p ^ (j - r) := by
+  haveI : NeZero (p ^ r) := ⟨pow_ne_zero _ hpf.out.ne_zero⟩
+  haveI : NeZero (p ^ j) := ⟨pow_ne_zero _ hpf.out.ne_zero⟩
+  set f := ZMod.unitsMap (pow_dvd_pow p hrj) (n := p ^ r) (m := p ^ j)
+  have hsurj : Function.Surjective f := ZMod.unitsMap_surjective _
+  have heq : ∀ y' : (ZMod (p ^ r))ˣ, (Finset.univ.filter (fun x => f x = y')).card =
+      (Finset.univ.filter (fun x => f x = y)).card := fun y' =>
+    MonoidHom.card_fiber_eq_of_mem_range f (hsurj y') (hsurj y)
+  have htot : Fintype.card (ZMod (p ^ j))ˣ =
+      Fintype.card (ZMod (p ^ r))ˣ * (Finset.univ.filter (fun x => f x = y)).card := by
+    rw [← Finset.card_univ, Finset.card_eq_sum_card_fiberwise (f := f) (t := Finset.univ)
+      (fun _ _ => Finset.mem_univ _)]
+    simp_rw [heq]
+    rw [Finset.sum_const, Finset.card_univ, smul_eq_mul]
+  rw [ZMod.card_units_eq_totient, ZMod.card_units_eq_totient, Nat.totient_prime_pow hpf.out (by omega),
+    Nat.totient_prime_pow hpf.out (by omega)] at htot
+  have hp1 : 0 < p - 1 := by have := hpf.out.two_le; omega
+  have e : p ^ (j - 1) = p ^ (r - 1) * p ^ (j - r) := by rw [← pow_add]; congr 1; omega
+  rw [e, mul_assoc, mul_comm (p ^ (j - r)), ← mul_assoc] at htot
+  have hpos : 0 < p ^ (r - 1) * (p - 1) := Nat.mul_pos (pow_pos hpf.out.pos _) hp1
+  have := Nat.eq_of_mul_eq_mul_left hpos htot
+  exact this.symm
+
+end MixM
+
+namespace MixM
+
+variable (p : ℕ) [hpf : Fact p.Prime]
+
+lemma cast_zero_of_pow_mul (m r : ℕ) (a : ZMod (p ^ (m + r)))
+    (h : ((p ^ m : ℕ) : ZMod (p ^ (m + r))) * a = 0) :
+    ((a.cast : ZMod (p ^ r))) = 0 := by
+  haveI : NeZero (p ^ (m + r)) := ⟨pow_ne_zero _ hpf.out.ne_zero⟩
+  rw [← ZMod.natCast_zmod_val a, ← Nat.cast_mul, ZMod.natCast_eq_zero_iff] at h
+  have h' : p ^ m * p ^ r ∣ p ^ m * a.val := by rw [← pow_add]; exact h
+  have h2 : p ^ r ∣ a.val := Nat.dvd_of_mul_dvd_mul_left (pow_pos hpf.out.pos m) h'
+  rw [ZMod.cast_eq_val, ZMod.natCast_eq_zero_iff]
+  exact h2
+
+lemma cast_zero_of_pow_mul' (j m r : ℕ) (hjmr : j = m + r) (a : ZMod (p ^ j))
+    (h : ((p ^ m : ℕ) : ZMod (p ^ j)) * a = 0) : ((a.cast : ZMod (p ^ r))) = 0 := by
+  subst hjmr; exact cast_zero_of_pow_mul p m r a h
+
+/-- **Kloosterman bound** modulo `p^j`, `j ≥ 2`, `p` odd: `|K(c; p^j)| ≤ 2 p^{⌈j/2⌉}` -/
+lemma kloost (hp : p ≠ 2) (j : ℕ) (hj : 2 ≤ j) (c : (ZMod (p ^ j))ˣ) :
+    ‖∑ x : (ZMod (p ^ j))ˣ, ZMod.stdAddChar ((x : ZMod (p ^ j)) + (c : ZMod (p ^ j)) *
+      ((x⁻¹ : (ZMod (p ^ j))ˣ) : ZMod (p ^ j)))‖ ≤ 2 * (p : ℝ) ^ (j - j / 2) := by
+  set m := j - j / 2
+  set r := j / 2
+  have hmr : j = m + r := by omega
+  have hr1 : 1 ≤ r := by omega
+  have h2m : j ≤ 2 * m := by omega
+  haveI : NeZero (p ^ j) := ⟨pow_ne_zero _ hpf.out.ne_zero⟩
+  set Ψ := (ZMod.stdAddChar : AddChar (ZMod (p ^ j)) ℂ)
+  set f : (ZMod (p ^ j))ˣ → ℂ := fun x => Ψ ((x : ZMod (p ^ j)) + (c : ZMod (p ^ j)) * ((x⁻¹ : (ZMod (p ^ j))ˣ) : ZMod (p ^ j)))
+  set k : (ZMod (p ^ j))ˣ → ZMod (p ^ j) := fun x =>
+    ((p ^ m : ℕ) : ZMod (p ^ j)) * ((x : ZMod (p ^ j)) - (c : ZMod (p ^ j)) * ((x⁻¹ : (ZMod (p ^ j))ˣ) : ZMod (p ^ j)))
+  have hnil : ∀ z : ZMod (p ^ j), (((p ^ m : ℕ) : ZMod (p ^ j)) * z) ^ 2 = 0 := by
+    intro z
+    have : ((p ^ m : ℕ) : ZMod (p ^ j)) ^ 2 = 0 := by
+      rw [← Nat.cast_pow, ← pow_mul, ZMod.natCast_eq_zero_iff]
+      exact pow_dvd_pow p (by omega)
+    rw [mul_pow, this, zero_mul]
+  -- the units `1 + p^m z`
+  have hunit : ∀ z : ZMod (p ^ j), (1 + ((p ^ m : ℕ) : ZMod (p ^ j)) * z) * (1 - ((p ^ m : ℕ) : ZMod (p ^ j)) * z) = 1 := by
+    intro z; have := hnil z; linear_combination -this
+  let h : ZMod (p ^ j) → (ZMod (p ^ j))ˣ := fun z => ⟨1 + ((p ^ m : ℕ) : ZMod (p ^ j)) * z,
+    1 - ((p ^ m : ℕ) : ZMod (p ^ j)) * z, hunit z, by rw [mul_comm]; exact hunit z⟩
+  have hf : ∀ z x, f (x * h z) = f x * Ψ (z * k x) := by
+    intro z x
+    simp only [f, k, h, Units.val_mul, mul_inv_rev, Units.inv_mk]
+    rw [← AddChar.map_add_eq_mul]
+    congr 1
+    have hx : (x : ZMod (p ^ j)) * ((x⁻¹ : (ZMod (p ^ j))ˣ) : ZMod (p ^ j)) = 1 := Units.mul_inv x
+    have := hnil z
+    ring
+  have hK : ∑ x : (ZMod (p ^ j))ˣ, f x = ∑ x ∈ Finset.univ.filter (fun x => k x = 0), f x := by
+    have hq0 : ((p ^ j : ℕ) : ℂ) ≠ 0 := by exact_mod_cast (NeZero.ne (p ^ j))
+    apply mul_left_cancel₀ hq0
+    have e1 : ((p ^ j : ℕ) : ℂ) * ∑ x : (ZMod (p ^ j))ˣ, f x = ∑ z : ZMod (p ^ j), ∑ x : (ZMod (p ^ j))ˣ, f (x * h z) := by
+      have : ∀ z : ZMod (p ^ j), ∑ x : (ZMod (p ^ j))ˣ, f (x * h z) = ∑ x : (ZMod (p ^ j))ˣ, f x := fun z =>
+        Equiv.sum_comp (Equiv.mulRight (h z)) f
+      rw [Finset.sum_congr rfl fun z _ => this z, Finset.sum_const, Finset.card_univ, ZMod.card,
+        nsmul_eq_mul]
+    rw [e1]
+    rw [Finset.sum_congr rfl fun z _ => Finset.sum_congr rfl fun x _ => hf z x]
+    rw [Finset.sum_comm]
+    rw [Finset.sum_congr rfl fun x _ => (Finset.mul_sum _ _ _).symm]
+    rw [Finset.sum_congr rfl fun x _ => by rw [sum_psi']]
+    rw [Finset.mul_sum, Finset.sum_filter]
+    refine Finset.sum_congr rfl fun x _ => ?_
+    split_ifs <;> ring
+  rw [hK]
+  refine (norm_sum_le _ _).trans ?_
+  have hf1 : ∀ x, ‖f x‖ = 1 := fun x => by
+    simp only [f, Ψ, ZMod.stdAddChar_apply]; exact Circle.norm_coe _
+  simp_rw [hf1, Finset.sum_const, nsmul_eq_mul, mul_one]
+  -- count the `x` with `k x = 0`
+  have hd : p ^ r ∣ p ^ j := pow_dvd_pow p (by omega)
+  set u := ZMod.unitsMap hd
+  have hsub : Finset.univ.filter (fun x => k x = 0) ⊆
+      Finset.univ.filter (fun x : (ZMod (p ^ j))ˣ => (u x) ^ 2 = u c) := by
+    intro x hx
+    have hx0 := (Finset.mem_filter.mp hx).2
+    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
+    have hcast := cast_zero_of_pow_mul' p j m r hmr _ hx0
+    set φ := ZMod.castHom hd (ZMod (p ^ r))
+    have hφ : ∀ y : ZMod (p ^ j), (y.cast : ZMod (p ^ r)) = φ y := fun y => rfl
+    rw [hφ, map_sub, map_mul] at hcast
+    have hxi : φ (x : ZMod (p ^ j)) * φ ((x⁻¹ : (ZMod (p ^ j))ˣ) : ZMod (p ^ j)) = 1 := by
+      rw [← map_mul, Units.mul_inv, map_one]
+    have hux : ((u x : (ZMod (p ^ r))ˣ) : ZMod (p ^ r)) = φ (x : ZMod (p ^ j)) := rfl
+    have huc : ((u c : (ZMod (p ^ r))ˣ) : ZMod (p ^ r)) = φ (c : ZMod (p ^ j)) := rfl
+    apply Units.ext
+    rw [Units.val_pow_eq_pow_val, hux, huc]
+    have e : φ (x : ZMod (p ^ j)) = φ (c : ZMod (p ^ j)) * φ ((x⁻¹ : (ZMod (p ^ j))ˣ) : ZMod (p ^ j)) :=
+      sub_eq_zero.mp hcast
+    calc φ (x : ZMod (p ^ j)) ^ 2 = φ (x : ZMod (p ^ j)) * (φ (c : ZMod (p ^ j)) *
+          φ ((x⁻¹ : (ZMod (p ^ j))ˣ) : ZMod (p ^ j))) := by rw [sq, ← e]
+      _ = φ (c : ZMod (p ^ j)) * (φ (x : ZMod (p ^ j)) *
+          φ ((x⁻¹ : (ZMod (p ^ j))ˣ) : ZMod (p ^ j))) := by ring
+      _ = φ (c : ZMod (p ^ j)) := by rw [hxi, mul_one]
+  refine le_trans (Nat.cast_le.mpr (Finset.card_le_card hsub)) ?_
+  set roots := Finset.univ.filter (fun y : (ZMod (p ^ r))ˣ => y ^ 2 = u c)
+  have hcount : (Finset.univ.filter (fun x : (ZMod (p ^ j))ˣ => (u x) ^ 2 = u c)).card =
+      ∑ y ∈ roots, (Finset.univ.filter (fun x : (ZMod (p ^ j))ˣ => u x = y)).card := by
+    rw [Finset.card_eq_sum_card_fiberwise (f := u) (t := roots) (fun x hx =>
+      Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hx).2⟩)]
+    refine Finset.sum_congr rfl fun y hy => ?_
+    congr 1
+    ext x
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+    constructor
+    · exact fun h => h.2
+    · intro h; exact ⟨by rw [h]; exact (Finset.mem_filter.mp hy).2, h⟩
+  rw [hcount, Finset.sum_congr rfl fun y _ => card_fiber_units p r j hr1 (by omega) y,
+    Finset.sum_const, smul_eq_mul, show j - r = m by omega]
+  have := card_sqrt_le p hp r hr1 (u c)
+  push_cast
+  have hpm : (0 : ℝ) ≤ (p : ℝ) ^ m := by positivity
+  have : (roots.card : ℝ) ≤ 2 := by exact_mod_cast this
+  nlinarith
+
+end MixM
+
+namespace MixM
+
+variable (p : ℕ) [hpf : Fact p.Prime]
+
+/-- the sum of `Ψ(y)` over a coset of `Hj` vanishes -/
+lemma sum_Hj_coset (j : ℕ) (hj : 2 ≤ j) (v : (ZMod (p ^ j))ˣ) :
+    ∑ y ∈ Finset.univ.filter (fun y : (ZMod (p ^ j))ˣ => v * y ∈ FourierAux.Hj p j),
+      ZMod.stdAddChar (y : ZMod (p ^ j)) = 0 := by
+  haveI : NeZero (p ^ j) := ⟨pow_ne_zero _ hpf.out.ne_zero⟩
+  set n : ZMod (p ^ j) := ((p ^ (j - 1) : ℕ) : ZMod (p ^ j))
+  have hn2 : ∀ t : ZMod (p ^ j), (n * t) ^ 2 = 0 := by
+    intro t
+    have : n ^ 2 = 0 := by
+      simp only [n]; rw [← Nat.cast_pow, ← pow_mul, ZMod.natCast_eq_zero_iff]
+      exact pow_dvd_pow p (by omega)
+    rw [mul_pow, this, zero_mul]
+  have hunit : ∀ t : ZMod (p ^ j), (1 + n * t) * (1 - n * t) = 1 := by
+    intro t; have := hn2 t; linear_combination -this
+  let h : ZMod (p ^ j) → (ZMod (p ^ j))ˣ := fun t => ⟨1 + n * t, 1 - n * t, hunit t,
+    by rw [mul_comm]; exact hunit t⟩
+  -- `h t ∈ Hj`
+  have hHj : ∀ t, h t ∈ FourierAux.Hj p j := by
+    intro t
+    show redUnits p j (h t) ∈ Delta p (j - 1)
+    have : redUnits p j (h t) = 1 := by
+      apply Units.ext
+      show ((1 + n * t : ZMod (p ^ j)).cast : ZMod (p ^ (j - 1))) = 1
+      have hd : p ^ (j - 1) ∣ p ^ j := pow_dvd_pow p (Nat.sub_le j 1)
+      rw [show ((1 + n * t : ZMod (p ^ j)).cast : ZMod (p ^ (j - 1))) =
+        ZMod.castHom hd (ZMod (p ^ (j - 1))) (1 + n * t) from rfl, map_add, map_one, map_mul]
+      have : ZMod.castHom hd (ZMod (p ^ (j - 1))) n = 0 := by
+        simp only [n, map_natCast]; exact ZMod.natCast_self _
+      rw [this, zero_mul, add_zero]
+    rw [this]; exact one_mem _
+  set A := Finset.univ.filter (fun y : (ZMod (p ^ j))ˣ => v * y ∈ FourierAux.Hj p j)
+  have hq0 : ((p ^ j : ℕ) : ℂ) ≠ 0 := by exact_mod_cast (NeZero.ne (p ^ j))
+  apply mul_left_cancel₀ hq0
+  rw [mul_zero]
+  have e1 : ((p ^ j : ℕ) : ℂ) * ∑ y ∈ A, ZMod.stdAddChar (y : ZMod (p ^ j)) =
+      ∑ t : ZMod (p ^ j), ∑ y ∈ A, ZMod.stdAddChar ((y * h t : (ZMod (p ^ j))ˣ) : ZMod (p ^ j)) := by
+    have : ∀ t, ∑ y ∈ A, ZMod.stdAddChar ((y * h t : (ZMod (p ^ j))ˣ) : ZMod (p ^ j)) =
+        ∑ y ∈ A, ZMod.stdAddChar (y : ZMod (p ^ j)) := by
+      intro t
+      refine Finset.sum_nbij' (fun y => y * h t) (fun y => y * (h t)⁻¹) ?_ ?_ ?_ ?_ ?_
+      · intro y hy
+        have := (Finset.mem_filter.mp hy).2
+        exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, by rw [← mul_assoc]; exact mul_mem this (hHj t)⟩
+      · intro y hy
+        have := (Finset.mem_filter.mp hy).2
+        exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, by
+          rw [← mul_assoc]; exact mul_mem this (inv_mem (hHj t))⟩
+      · intro y _; simp
+      · intro y _; simp
+      · intro y _; rfl
+    rw [Finset.sum_congr rfl fun t _ => this t, Finset.sum_const, Finset.card_univ, ZMod.card,
+      nsmul_eq_mul]
+  rw [e1, Finset.sum_comm]
+  refine Finset.sum_eq_zero fun y _ => ?_
+  have e2 : ∀ t, ZMod.stdAddChar ((y * h t : (ZMod (p ^ j))ˣ) : ZMod (p ^ j)) =
+      ZMod.stdAddChar (y : ZMod (p ^ j)) * ZMod.stdAddChar (t * (n * (y : ZMod (p ^ j)))) := by
+    intro t
+    rw [← AddChar.map_add_eq_mul]; congr 1
+    simp only [h, Units.val_mul]; ring
+  rw [Finset.sum_congr rfl fun t _ => e2 t, ← Finset.mul_sum, sum_psi']
+  rw [if_neg, mul_zero]
+  intro h0
+  -- `p^{j-1} y = 0` forces `y` to be a nonunit
+  have hu := y.isUnit
+  have : n = 0 := by
+    have := congrArg (· * ((y⁻¹ : (ZMod (p ^ j))ˣ) : ZMod (p ^ j))) h0
+    simp only [zero_mul, mul_assoc, Units.mul_inv, mul_one] at this
+    exact this
+  simp only [n] at this
+  rw [ZMod.natCast_eq_zero_iff] at this
+  have := Nat.le_of_dvd (pow_pos hpf.out.pos _) this
+  have := (Nat.pow_le_pow_iff_right hpf.out.one_lt).mp this
+  omega
+
+end MixM
+
+namespace MixM
+
+variable (p : ℕ) [hpf : Fact p.Prime]
+
+/-- the averaged square of Gauss sums -/
+lemma gauss_avg (hp : p ≠ 2) (j : ℕ) (hj : 2 ≤ j) (u : (ZMod (p ^ j))ˣ) :
+    ‖∑ χ ∈ Xchars p j, χ (u : ZMod (p ^ j)) * tau χ ^ 2‖ ≤
+      2 * (p - 1) * (p : ℝ) ^ (j - 1) * (p : ℝ) ^ (j - j / 2) := by
+  haveI : NeZero (p ^ j) := ⟨pow_ne_zero _ hpf.out.ne_zero⟩
+  set Ψ := (ZMod.stdAddChar : AddChar (ZMod (p ^ j)) ℂ)
+  have htau : ∀ χ : DirichletCharacter ℂ (p ^ j),
+      tau χ = ∑ x : (ZMod (p ^ j))ˣ, χ (x : ZMod (p ^ j)) * Ψ (x : ZMod (p ^ j)) := by
+    intro χ
+    unfold tau gaussSum
+    have := FourierAux.sum_units_eq χ (fun a => Ψ a)
+    calc ∑ a, χ a * ZMod.stdAddChar a = ∑ a, Ψ a * χ a :=
+          Finset.sum_congr rfl fun a _ => mul_comm _ _
+      _ = ∑ b : (ZMod (p ^ j))ˣ, Ψ b * χ b := this.symm
+      _ = _ := Finset.sum_congr rfl fun x _ => mul_comm _ _
+  have hexp : ∑ χ ∈ Xchars p j, χ (u : ZMod (p ^ j)) * tau χ ^ 2 =
+      ∑ x : (ZMod (p ^ j))ˣ, ∑ y : (ZMod (p ^ j))ˣ, Ψ (x : ZMod (p ^ j)) * Ψ (y : ZMod (p ^ j)) *
+        ∑ χ ∈ Xchars p j, χ ((u * x * y : (ZMod (p ^ j))ˣ) : ZMod (p ^ j)) := by
+    simp_rw [htau, sq, Finset.sum_mul_sum, Finset.mul_sum]
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun x _ => ?_
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun y _ => ?_
+    refine Finset.sum_congr rfl fun χ _ => ?_
+    simp only [Units.val_mul, map_mul]; ring
+  rw [hexp]
+  simp_rw [FourierAux.sum_Xchars hp j hj, mul_sub, Finset.sum_sub_distrib]
+  -- the `Hj` part vanishes
+  have hH : ∀ x : (ZMod (p ^ j))ˣ, ∑ y : (ZMod (p ^ j))ˣ, Ψ (x : ZMod (p ^ j)) * Ψ (y : ZMod (p ^ j)) *
+      (if u * x * y ∈ FourierAux.Hj p j then ((p : ℂ) ^ (j - 2)) else 0) = 0 := by
+    intro x
+    simp_rw [mul_ite, mul_zero]
+    rw [← Finset.sum_filter]
+    have := sum_Hj_coset p j hj (u * x)
+    calc _ = ∑ a ∈ Finset.univ.filter (fun a : (ZMod (p ^ j))ˣ => u * x * a ∈ FourierAux.Hj p j),
+          (Ψ (x : ZMod (p ^ j)) * (p : ℂ) ^ (j - 2)) * Ψ (a : ZMod (p ^ j)) :=
+          Finset.sum_congr rfl fun a _ => by ring
+      _ = (Ψ (x : ZMod (p ^ j)) * (p : ℂ) ^ (j - 2)) *
+          ∑ a ∈ Finset.univ.filter (fun a : (ZMod (p ^ j))ˣ => u * x * a ∈ FourierAux.Hj p j),
+            Ψ (a : ZMod (p ^ j)) := (Finset.mul_sum _ _ _).symm
+      _ = 0 := by rw [show (∑ a ∈ Finset.univ.filter (fun a : (ZMod (p ^ j))ˣ =>
+            u * x * a ∈ FourierAux.Hj p j), Ψ (a : ZMod (p ^ j))) = 0 from this, mul_zero]
+  rw [Finset.sum_congr rfl fun x _ => hH x, Finset.sum_const_zero, sub_zero]
+  set ΔF := (Delta p j : Set (ZMod (p ^ j))ˣ).toFinset
+  have hD : ∀ x : (ZMod (p ^ j))ˣ, ∑ y : (ZMod (p ^ j))ˣ, Ψ (x : ZMod (p ^ j)) * Ψ (y : ZMod (p ^ j)) *
+      (if u * x * y ∈ Delta p j then ((p : ℂ) ^ (j - 1)) else 0) =
+      (p : ℂ) ^ (j - 1) * ∑ η ∈ ΔF, Ψ ((x : ZMod (p ^ j)) +
+        ((η * u⁻¹ : (ZMod (p ^ j))ˣ) : ZMod (p ^ j)) * ((x⁻¹ : (ZMod (p ^ j))ˣ) : ZMod (p ^ j))) := by
+    intro x
+    simp_rw [mul_ite, mul_zero]
+    rw [← Finset.sum_filter, Finset.mul_sum]
+    refine Finset.sum_nbij' (fun y => u * x * y) (fun η => (u * x)⁻¹ * η) ?_ ?_ ?_ ?_ ?_
+    · intro y hy
+      simp only [ΔF, Set.mem_toFinset, SetLike.mem_coe]
+      exact (Finset.mem_filter.mp hy).2
+    · intro η hη
+      simp only [ΔF, Set.mem_toFinset, SetLike.mem_coe] at hη
+      refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
+      rw [← mul_assoc, mul_inv_cancel, one_mul]; exact hη
+    · intro y _; simp [mul_assoc]
+    · intro η _; simp [mul_assoc]
+    · intro y _
+      rw [← AddChar.map_add_eq_mul, mul_comm]
+      congr 2
+      have hx : ((x⁻¹ : (ZMod (p ^ j))ˣ) : ZMod (p ^ j)) * (x : ZMod (p ^ j)) = 1 := Units.inv_mul x
+      have hu : ((u⁻¹ : (ZMod (p ^ j))ˣ) : ZMod (p ^ j)) * (u : ZMod (p ^ j)) = 1 := Units.inv_mul u
+      simp only [Units.val_mul]
+      linear_combination (-(y : ZMod (p ^ j))) * hu + (-(y : ZMod (p ^ j)) *
+        ((u⁻¹ : (ZMod (p ^ j))ˣ) : ZMod (p ^ j)) * (u : ZMod (p ^ j))) * hx
+  rw [Finset.sum_congr rfl fun x _ => hD x, ← Finset.mul_sum, Finset.sum_comm, norm_mul,
+    norm_pow, Complex.norm_natCast]
+  have hcard : (ΔF.card : ℝ) = p - 1 := by
+    have := FourierAux.card_Delta_finset (p := p) j (by omega)
+    have h' : ((ΔF.card : ℕ) : ℂ) = ((p - 1 : ℝ) : ℂ) := by rw [this]; push_cast; ring
+    exact_mod_cast h'
+  have hk : ‖∑ η ∈ ΔF, ∑ x : (ZMod (p ^ j))ˣ, Ψ ((x : ZMod (p ^ j)) +
+      ((η * u⁻¹ : (ZMod (p ^ j))ˣ) : ZMod (p ^ j)) * ((x⁻¹ : (ZMod (p ^ j))ˣ) : ZMod (p ^ j)))‖ ≤
+      (p - 1) * (2 * (p : ℝ) ^ (j - j / 2)) := by
+    refine (norm_sum_le _ _).trans ?_
+    calc ∑ η ∈ ΔF, ‖∑ x : (ZMod (p ^ j))ˣ, Ψ ((x : ZMod (p ^ j)) +
+          ((η * u⁻¹ : (ZMod (p ^ j))ˣ) : ZMod (p ^ j)) * ((x⁻¹ : (ZMod (p ^ j))ˣ) : ZMod (p ^ j)))‖
+        ≤ ∑ _η ∈ ΔF, 2 * (p : ℝ) ^ (j - j / 2) :=
+          Finset.sum_le_sum fun η _ => kloost p hp j hj (η * u⁻¹)
+      _ = (p - 1) * (2 * (p : ℝ) ^ (j - j / 2)) := by
+          rw [Finset.sum_const, nsmul_eq_mul, hcard]
+  have hp0 : (0 : ℝ) ≤ (p : ℝ) ^ (j - 1) := by positivity
+  calc (p : ℝ) ^ (j - 1) * ‖_‖ ≤ (p : ℝ) ^ (j - 1) * ((p - 1) * (2 * (p : ℝ) ^ (j - j / 2))) :=
+        mul_le_mul_of_nonneg_left hk hp0
+    _ = _ := by ring
+
+
+end MixM
+
 end MixSec
 
 /-- §4, (mix): `𝔼_χ |P_U|² ≍ log U` and `𝔼_χ L(E,χ,1) \overline{P_U(χ)} = 𝔼_χ |P_U|² + O(1)`,
