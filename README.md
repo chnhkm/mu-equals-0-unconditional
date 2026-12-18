@@ -41,6 +41,38 @@ The challenge was frozen at the start of Phase 2. It must not be modified:
 * `Challenge.lean` sha256 `949eb8704d37b6339aa6bb1ec36858c9fa99ed0bf034e010cd7183e7a7757808`
 * `comparator.json` sha256 `1d5eb0f3ee966147586a54416c85c488484ec07ffc9e56d6b3931812fac66c06`
 
+## Status (2026-12-18): only cited results remain
+
+Every argument of the manuscript itself is formalized. The only `sorry`s left in `Solution.lean` are
+results the manuscript uses without proof.
+
+Cited inputs, stated separately in `Solution.lean` (not challenge targets):
+
+| Declaration | Source |
+|---|---|
+| `deligne_bound` | Deligne: `|λ_f(n)| ≤ d(n)` |
+| `twist_fricke` | functional equation of the primitive twist (Iwaniec–Kowalski, Prop. 14.20) |
+| `assing_shifted` | Assing, *Unipotent mixing for general moduli*, Prop. A.1 |
+| `blomerMichel_sieve` | Blomer–Michel, *The unipotent mixing conjecture*, Cor. 3.1 |
+
+Challenge targets still `sorry` (existence of objects from the literature):
+
+| Target | Source |
+|---|---|
+| `exists_denominator` | modular parametrization and Manin–Drinfeld |
+| `exists_ordinaryInterpolant` | Mazur–Tate–Teitelbaum `p`-adic L-function |
+| `exists_signedInterpolant` | Pollack's signed `p`-adic L-functions |
+
+The other 29 of the 32 targets are proved: 20 axiom-clean, and 9 (including `main_theorem`) from
+the items above. `lake env lean scripts/SorryDeps.lean` lists, for every target, the unproved
+declarations it rests on.
+
+**For review.** The four cited inputs were formulated in this project, so their fidelity to the
+papers needs checking. `assing_shifted` and `blomerMichel_sieve` are special cases of the
+published statements (two evident misprints in Assing's statement read as intended, the implicit
+`O(Y)` constant of Blomer–Michel made explicit); see `Correspondence.md`. The sign convention of
+`twist_fricke` was checked only numerically (curve 11a, two characters modulo 7).
+
 ## Phase 2 progress (`Solution.lean`)
 Proved, each axiom-clean (`#print axioms`: `propext`, `Classical.choice`, `Quot.sound`):
 `ap_eq_zero_of_dvd`, `ap_eq_LFunction`, `unitRoot_spec`, `delta_reduction_bijective`,
