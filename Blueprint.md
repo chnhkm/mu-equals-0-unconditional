@@ -264,3 +264,53 @@ Mathlib's `CuspFormClass.exists_sum_range_norm_sq_qExpansion_coeff_le_of_mem_str
   - `L` is fixed so that `(log L)^{K₂}` loses to `L^{1/4}` (`isLittleO_log_rpow_rpow_atTop`),
     and `p` is then taken large. The manuscript's sharper constant `(log 2L)^{-4}` (from
     `|λ(ℓ)| ≤ 2`) is not needed.
+
+## 10. Lemma 1: proof
+
+`lemma1_amplify` and `lemma1_admissible` are proved in `Solution.lean` from `afe`, `line_bound`,
+`tail`, `lattice_count`, `deligne_bound` and the cited `assing_shifted`, `blomerMichel_sieve`.
+
+* **Assembly** (`L1A.amplify_of`): `M(q) ≤ 4 𝔼_χ |A(√N q, χ)|²` from `afe` (the dual sum is
+  conjugate up to a unimodular factor). The smooth partition `ψ(n/V) + Σ_k Φ(n/V(4/3)^k) + tail`
+  with `V = q/p^41` splits `A` into a short part (`n ≤ (4/3) V ≤ q/p^40`), `K ≪ log p` long blocks
+  with `q/p^41 ≤ U ≤ 2 q p²`, and an exponentially small tail.
+* **Short blocks** (`SB.short_bound`): orthogonality over `G/Δ`, then pairs `n ≡ ηm`. Pairs with
+  reduced ratio `ab ≤ Q^{1/4}` are summed by (line) and (tail) (`MixU.pair_bound_small`). The
+  others are grouped by dyadic rectangle and `η`: either the rectangle contains two independent
+  solutions (the second assertion of `lattice_count`, injective projections, the fourth moment
+  `Σ_{n ≤ x} d(n)⁴ ≤ x(1 + log x)^{15}`), or all its solutions lie on one line through the origin
+  with `ab > Q^{1/4}` (then (line) and the divisor bound). The `(p - 1)(K + 1)²` pieces cost `O(1)`
+  under (scale) (`SB.extra_le`).
+* **Long blocks, (amplify)** (`LB.long_bound`): insert `m⁻¹ Σ_{ξ ∈ 𝒜} χ(ξ) = 1` and enlarge to
+  all characters mod `q` (`LB.amp_expand`, gain `p` from `φ(q)/|𝒳|`). For each pair `(ξ, ξ')` an
+  integer representative `A/B` of `ξ'/ξ` with `|A|, B ≤ q^{1/50}` (`LB.rep_pair`) turns the
+  congruence into `q ∣ Bn - An'`. The line `Bn = An'` costs `LT(A, B)` (`LB.line_eta`), and the
+  line terms over `ξ'` are bounded by (tail) because distinct `ξ'` give distinct reduced ratios
+  (`LB.line_sum`). The off-line pairs, with nonunits allowed, are Assing's sums over dyadic shift
+  ranges and the three sign cases (`LB.offline_bound`); after normalisation they are
+  `≤ C p^{47 + 2A} q^{-1/5}` (`LB.off_asymp`), negligible since `log q ≥ c₁ p^s`
+  (`LB.ev_power`). The pairs divisible by `p` cost `≤ C e^{-2c₀U/q}(1 + U/q)/p`
+  (`LB.nonunit_bound`, `LB.msq_p`). Result: `𝔼_χ|B_U|² ≤ C(p/m + 1)` for each long block.
+* **9/10 admissible** (`AD.admissible_910`): take `j₀ = 2⌈p^{9/10}/log p⌉ + e`. A ratio `η ∈ Δ`
+  is *bad* if `x ≡ ηy (mod q)` has a nonzero solution with `max(|x|, |y|) < q^{1/400}`.
+  - At most `p^{1/3}` bad ratios (`AD.admiss_case2`): enlarge to `G/Δ` (`amp_expand` with
+    `𝒜 = Δ`). For good `η` the Blomer–Michel bound gives `|C*_η| ≪ e^{-2c₀U/q} (U/q)(log q)^{-1/9}`
+    (`AD.good_sum`, `AD.bm_asymp`), for bad `η` Cauchy–Schwarz gives
+    `≪ e^{-2c₀U/q}(1 + U/q)` (`AD.bad_sum`); `AD.block2` is the per-block bound. The blocks are
+    combined with the weights `1/(K + 1) + min(u_k, 1/u_k)`, `u_k = (U_k/q)^{1/2}`
+    (`AD.ms_split_w`, `AD.geo_min`), so that the term `p (log q)^{-1/9}` loses no power of
+    `log p`: `M(q) ≪ log q + p^{1/3}(1 + log p)² + p(log q)^{-1/9} ≪ log q`.
+  - More than `p^{1/3}` bad ratios: a short vector of a bad lattice gives, after removing the gcd
+    of its coordinates, a representative of `η` of height `< q^{1/400}` modulo `p^{j_*}`
+    (`AD.vec_rep`), where `j_* ∈ {⌈p^{9/10}/log p⌉ - 1, ⌈p^{9/10}/log p⌉}` has parity `e`.
+    Reduction `Δ_{j₀} → Δ_{j_*}` is injective, so (amplify) at `j_*` with `m > p^{1/3}` gives
+    `M(p^{j_*}) ≪ log p^{j_*}`.
+
+Differences from the written proof (no statement changed):
+* The long-block bound is `C(p/m + 1)` per block (the `+ 1` absorbs the nonunit pairs); summed
+  over the `K ≪ log p` blocks this gives (amplify) with `(1 + log p)²`.
+* In the manuscript the bad lattices of Case 1 are compared at level `j_*` "of the same parity
+  at most `j/2`"; here `j_*` is chosen near `j₀/2` directly, with the same effect.
+* The weighted Cauchy–Schwarz over blocks makes explicit the manuscript's
+  "`Σ_U e^{-cU/q}√(U/q) ≪ 1`".
+

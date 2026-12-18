@@ -56,6 +56,13 @@ the manuscript itself can be checked now and the citations proved later:
   Prop. 14.20). Its sign and conjugation conventions were checked numerically for the curve 11a
   and an even and an odd character modulo 7.
 * `rankinSelberg_lower`: `∑_{n ≤ x} |λ_f(n)|²/n ≥ c log x` for `x ≥ x₀`.
+* `assing_shifted`: Assing, *Unipotent mixing for general moduli*, Prop. A.1, for `f = g = F`,
+  `θ = 7/64`, equal lengths and weights of product form `G(m₁, m₂) = W₁(m₁)W₂(m₂)` (a special
+  case of the published statement). The printed support `[M₁, 2M₂] × [M₂, 2M₂]` and derivative
+  bound `(P₂M₂)^j` are read as the intended `[M₁, 2M₁] × [M₂, 2M₂]` and `(P₂/M₂)^j`.
+* `blomerMichel_sieve`: Blomer–Michel, *The unipotent mixing conjecture*, Cor. 3.1, for
+  `f₁ = f₂ = F`, with the Ramanujan bound (3.4) `|λ_F(n)| ≤ τ(n)` as a hypothesis (discharged by
+  `deligne_bound`) and the constant of `O(Y)` in the class `C_q(X, Y)` made explicit.
 
 Proved from cited inputs and challenge targets (complete proofs that use `sorry`-ed declarations):
 * `line_bound` (§2, (line)), from `deligne_bound` and Hecke's mean-square bound (Mathlib):
@@ -69,21 +76,33 @@ Proved from cited inputs and challenge targets (complete proofs that use `sorry`
 * `lemma4_up4` (Lemma 4), from `deligne_bound` (through `line_bound`) and the proved
   `individual`, `lemma3_span`, `lattice_count`, `tame_rank_le_two`, `height_packing`. The
   differences from the written proof are listed in `Blueprint.md` §6.
+* `lemma1_amplify` (Lemma 1, (amplify)), from `afe`, `assing_shifted` and `deligne_bound`:
+  short blocks `n ≤ q/p^40` (`SB.short_bound`: lattice count, fourth moment, line and tail
+  bounds), long blocks (`LB.long_bound`: amplification by `𝒜`, the line part by (line) and
+  (tail), the off-line part by `assing_shifted`, pairs divisible by `p` by Hecke's mean square),
+  and the assembly `L1A.amplify_of`. See `Blueprint.md` §10.
+* `lemma1_admissible` (Lemma 1, `9/10` admissible), from `lemma1_amplify` and
+  `blomerMichel_sieve` (`AD.admissible_910`): at the level `j₀` with `log q ≍ p^{9/10}`, either
+  at most `p^{1/3}` lattices `x ≡ ηy (mod q)` have a nonzero vector of size `< q^{1/400}` (then
+  Blomer–Michel on the others, `AD.admiss_case2`), or there are more, and their short vectors
+  give more than `p^{1/3}` roots of height `≤ q^{1/400}` at the level `j_*` near `j₀/2`, where
+  (amplify) applies.
 * `main_theorem`, by the descent of the final section of the manuscript. It rests exactly on
-  `deligne_bound`, `twist_fricke`, `rankinSelberg_lower`, `exists_denominator`,
-  `exists_ordinaryInterpolant`, `exists_signedInterpolant`, `lemma1_admissible` and
-  `lemma1_amplify`. It is placed at the end of `Solution.lean`.
+  the five cited inputs above (`deligne_bound`, `twist_fricke`, `rankinSelberg_lower`,
+  `assing_shifted`, `blomerMichel_sieve`) and the three existence targets
+  `exists_denominator`, `exists_ordinaryInterpolant`, `exists_signedInterpolant`. It is placed
+  at the end of `Solution.lean`.
 
-Still `sorry` among the challenge targets: the cited `exists_denominator` (modular
-parametrization, Manin–Drinfeld), `exists_ordinaryInterpolant` (Mazur–Tate–Teitelbaum) and
-`exists_signedInterpolant` (Pollack), and Lemma 1 (`lemma1_amplify`, `lemma1_admissible`), whose
-proof uses the cited estimates of Assing (Prop. A.1) and Blomer–Michel (Cor. 3.1).
+Still `sorry` among the challenge targets: `exists_denominator` (modular parametrization,
+Manin–Drinfeld), `exists_ordinaryInterpolant` (Mazur–Tate–Teitelbaum) and
+`exists_signedInterpolant` (Pollack). Every other target is proved, either axiom-clean or from
+the cited inputs.
 
 `scripts/SorryDeps.lean` prints, for every target, the unproved targets it rests on
 (`lake env lean scripts/SorryDeps.lean`).
 
 Latest `lake comparator`: `compare_statements` succeeds; `check_axioms` fails on `sorryAx`,
-from the 5 targets that are still `sorry` and the three cited inputs above.
+from the 3 targets that are still `sorry` and the five cited inputs above.
 
 `Solution.lean` has more imports than `Challenge.lean`. One of them makes the instance
 `IsDomain.of_isSimpleRing` available, and instance search inside the definition `Xchars` then finds

@@ -129,3 +129,14 @@ its steps and how they use the lemmas above.
 * **R3** Modularity: the attached newform is a hypothesis object (`F`, `hF`). Non-vacuity needs the modularity theorem. `exists_denominator` needs, in addition, the modular parametrization of `E` by `X₀(N)` (Manin–Drinfeld, Néron differential pull-back).
 * **R4** Quantifier structure: `main_theorem` is for all generators `γ` (stronger, equivalent). Lemmas are for all large primes (stronger than "along the sequence"). Admissibility is for an arbitrary set of primes. These are deliberate and documented strengthenings of the lemmas' scope. Each is either equivalent or follows from the manuscript's own proofs, which never use exceptionality outside (gap).
 * **R5** The level of `F` is used as `N` (conductor). Equality with the conductor is not formalized (TC has `algorithmicConductor`, but no link to the level).
+
+## Cited inputs stated in `Solution.lean` (not challenge targets)
+
+| Lean name | Source | Statement | Notes |
+|---|---|---|---|
+| `MuZero.deligne_bound` | Deligne | `‖lam F n‖ ≤ d(n)` for `n ≥ 1` | weight-2 newform |
+| `MuZero.twist_fricke` | Iwaniec–Kowalski Prop. 14.20 | Fricke transformation of the primitive twist | sign conventions checked numerically (11a, mod 7) |
+| `MuZero.rankinSelberg_lower` | Rankin–Selberg | `Σ_{n≤x} |λ_F(n)|²/n ≥ c log x` | |
+| `MuZero.assing_shifted` | Assing, Forum Math. 38 (2026), Prop. A.1 | shifted convolution bound, `θ = 7/64` | special case `f = g = F`, `M₁ = M₂`, `P₁ = P₂`, `G = W₁ ⊗ W₂`; printed typos in support and derivative bound read as intended |
+| `MuZero.blomerMichel_sieve` | Blomer–Michel, J. Anal. Math. 151 (2023), Cor. 3.1 | `Σ_{S, (n₁n₂,q)=1} |λλ| ≪ X/(log z)^{1/9} + X^{1+ε}/z^{1/4} + X^ε Y z³`, `z = X^γ` | `f₁ = f₂ = F`; `C_q(X,Y)` with explicit `A₀`; Ramanujan (3.4) as a hypothesis |
+

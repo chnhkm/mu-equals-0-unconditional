@@ -95,11 +95,24 @@ libraries already provide, and a proposed construction or proof strategy. I veri
 **D1. Assing [As, Prop A.1]**, shifted convolution with general moduli and `θ = 7/64`.
 - Missing entirely. It needs spectral theory of `Γ₀(N)` (Kuznetsov, Kim–Sarnak).
 - Major project. Used only in Lemma 1 (long blocks).
+- Stated in `Solution.lean` as the cited input `assing_shifted` (proof `sorry`), in the case
+  `f = g = F`, `M₁ = M₂`, `P₁ = P₂` and `G = W₁ ⊗ W₂`. The derivative constants are a parameter
+  `c : ℕ → ℝ`, and the conclusion has `K P^A` for constants `K, A` depending on `ε` and `c`
+  ("polynomially in `P`"). Its use: `LB.offline_bound`, with the weight
+  `W_U(t) = e^{c₀(U - t)/q} Φ(t/U)(t/U)^{-1/2}` (`LB.Wt`), whose derivatives are bounded by
+  `LB.Wt_deriv` with `P = 1 + c₀U/q`.
 
 **D2. Blomer–Michel [BM, Cor 3.1]**, sieve bound for multiplicative functions on lattices.
 - Available: TC Selberg sieve basics.
-- Missing: the corollary itself.
+- Missing: the corollary itself (it rests on Prop. 3.1 and the bounds (3.5)–(3.6) for
+  `Σ_{p ≤ z} |λ_f(p)|/p`, which need the symmetric-power L-functions).
 - Used only for "9/10 admissible".
+- Stated in `Solution.lean` as the cited input `blomerMichel_sieve` (proof `sorry`), for
+  `f₁ = f₂ = F`. The membership `S ∈ C_q(X, Y)` is written out with the constant `A₀` of `O(Y)`
+  explicit, and the Ramanujan bound (3.4) is a hypothesis. Its use: `AD.good_sum`, for
+  `S = Λ_η ∩ [U, 2U]²` with `X = U²/q` and `Y = 1 + U q^{-1/400}`; the counting condition is
+  `lattice_count` (first assertion) for the sublattices `{x ≡ ηy, d₁ ∣ x, d₂ ∣ y}` of index
+  `q d₁ d₂` (`AD.index_latD`).
 
 ## E. Elementary results (new formalization, no obstruction expected)
 
